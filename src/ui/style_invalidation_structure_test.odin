@@ -497,6 +497,59 @@ relational_invalidation_nth_filter_and_sheet_replacement :: proc(t: ^testing.T) 
     expect_matches_full(t, &tab)
 }
 
+@(test)
+selector_structural_conjunction_invalidation :: proc(t: ^testing.T) {
+    doc := html.parse(`<html><body><ul><li id="a" class="x"><i id="flag"></i></li><li id="b" class="x y"><b class="on"></b></li><li id="c" class="x y"><em class="on"></em></li></ul><aside>keep</aside></body></html>`)
+    defer dom.free_tree(doc)
+    tab := Tab{dom=doc, css_text=`li:nth-child(n):nth-child(2 of .y){width:77px} li:nth-child(n):nth-child(2 of :has(.on)){height:23px}`}
+    defer { free_layout(tab.layout); free_styles(tab.styles); tab_drop_rules(&tab); js_style_source_clear() }
+    a, b, c := el(doc, "a"), el(doc, "b"), el(doc, "c")
+    restyle_tab(&tab, 400, 300)
+    testing.expect_value(t, tab.styles[c].width, f32(77))
+    testing.expect_value(t, tab.styles[c].height, f32(23))
+    testing.expect(t, !tab.styles[b].has_width && !tab.styles[b].has_height)
+    expect_reused_layout_full(t, &tab)
+    for cls in ([]string{"x y", "x"}) {
+        sa(a, "class", cls)
+        restyle_tab(&tab, 400, 300)
+        expected := cls == "x y" ? b : c
+        other := expected == b ? c : b
+        testing.expect_value(t, tab.styles[expected].width, f32(77))
+        testing.expect(t, !tab.styles[other].has_width)
+        testing.expect(t, tab.restyle_nodes < len(tab.styles))
+        expect_matches_full(t, &tab)
+        expect_reused_layout_full(t, &tab)
+    }
+    // The relational dependency exists only in the second structural filter.
+    for cls in ([]string{"on", ""}) {
+        sa(el(doc, "flag"), "class", cls)
+        restyle_tab(&tab, 400, 300)
+        expected := cls == "on" ? b : c
+        other := expected == b ? c : b
+        testing.expect_value(t, tab.styles[expected].height, f32(23))
+        testing.expect(t, !tab.styles[other].has_height)
+        testing.expect(t, tab.restyle_nodes < len(tab.styles))
+        expect_matches_full(t, &tab)
+        expect_reused_layout_full(t, &tab)
+    }
+    ul := a.parent
+    remove_kid(ul, c)
+    insert_first(ul, c)
+    restyle_tab(&tab, 400, 300)
+    testing.expect_value(t, tab.styles[b].width, f32(77))
+    testing.expect_value(t, tab.styles[b].height, f32(23))
+    testing.expect(t, !tab.styles[c].has_width && !tab.styles[c].has_height)
+    expect_matches_full(t, &tab)
+    expect_reused_layout_full(t, &tab)
+    remove_kid(ul, c)
+    dom.free_tree(c)
+    restyle_tab(&tab, 400, 300)
+    testing.expect(t, !tab.styles[b].has_width && !tab.styles[b].has_height)
+    testing.expect(t, c not_in tab.styles)
+    expect_matches_full(t, &tab)
+    expect_reused_layout_full(t, &tab)
+}
+
 @(private="file")
 expect_reused_box_tree :: proc(t: ^testing.T, a, b: ^Box) {
     if !testing.expect(t, (a == nil) == (b == nil)) || a == nil do return

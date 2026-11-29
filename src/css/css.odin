@@ -40,8 +40,8 @@ Pseudo_Kind :: enum u8 { None, Before, After, FirstLetter, Placeholder, Other }
 
 // Estado do elemento exigido pelo composto (:hover/:focus/:active). None = a
 // regra vale sempre; os demais só quando o elemento está naquele estado (o
-// motor reavalia por frame na pintura). :nth-child/:not/etc. continuam None
-// (aproximados como sempre ativos).
+// motor reavalia por frame na pintura). Condições estruturais e funcionais
+// ficam em campos próprios e são avaliadas contra o DOM.
 Element_State :: enum u8 { None, Hover, Focus, Active }
 
 // Seletor de atributo: [name] (Exists), [name=v], [name~=v] (palavra),
@@ -50,7 +50,7 @@ Attr_Op :: enum u8 { Exists, Equals, Includes, Dash, Prefix, Suffix, Substr }
 Attr_Sel :: struct { name: string, op: Attr_Op, val: string, insensitive: bool }
 
 // Pseudo-classe estrutural exigida pelo composto (posição entre irmãos; a
-// avaliação contra o DOM fica no motor de estilo). Child/Of_Type usam nth_a/b
+// avaliação contra o DOM fica no motor de estilo). Child/Of_Type usam An+B
 // (índice casa se = a·k + b, k ≥ 0, 1-based); Last_* contam do fim; Only =
 // :only-child. first-child ≡ nth-child(0n+1).
 Nth_Kind :: enum u8 { None, Child, Last_Child, Of_Type, Last_Of_Type, Only, Only_Of_Type }
@@ -66,15 +66,21 @@ UI_State :: enum u8 { Checked, Disabled, Enabled, Required, Optional, ReadOnly, 
 // `:dir(ltr, rtl)`): parseia mas casa NADA. None = sem :dir() neste composto.
 Dir_Req :: enum u8 { None, Ltr, Rtl, Never }
 
+// Each structural pseudo-class is an independent AND constraint. Its optional
+// `of S` list is an OR filter used only when counting this constraint's siblings.
+Nth_Constraint :: struct {
+    kind: Nth_Kind,
+    a, b: int,
+    filter: [dynamic]Selector,
+}
+
 Compound :: struct {
     tag:     string,            // "" ou "*" = qualquer
     classes: [dynamic]string,
     id:      string,
     specificity: [3]int,       // (IDs, classes/attrs/pseudos, types/pseudo-elements)
     attrs:   [dynamic]Attr_Sel, // seletores de atributo ([type="text"]…)
-    nth_filter: [dynamic]Selector,
-    nth_kind:    Nth_Kind,      // pseudo-classe estrutural (:first-child/:nth-child…)
-    nth_a, nth_b: int,          // An+B de :nth-child()/:nth-of-type()
+    nth: [dynamic]Nth_Constraint, // owned constraints, all must match
     ui_states: bit_set[UI_State], // :checked/:disabled/… (avaliados por atributo)
     dir_req:     Dir_Req,         // :dir(ltr)/:dir(rtl) (avaliado por direcionalidade no motor)
     nots:    [dynamic]Selector, // :not(X): o elemento NÃO pode casar nenhum X (seletores completos)
@@ -101,8 +107,7 @@ Compound :: struct {
     //     "pseudo desconhecida" e o composto seguia casando TODO elemento —
     //     `input:invalid{border-color:red}` pintava todo input, e
     //     `#p:target{display:none}` ESCONDIA conteúdo que não era alvo.
-    //   • argumento inválido/não suportado num `:nth-*()` (`:nth-child(bogus)`,
-    //     `:nth-child(2n of .x)`): não sabemos casar, então não inventamos.
+    //   • argumento inválido num `:nth-*()` (`:nth-child(bogus)`): não casamos.
     never:       bool,
     // `:empty` — o elemento não pode ter filho elemento nem texto não-branco.
     // Avaliado no motor de estilo (precisa da ÁRVORE), como :nth-*/:dir.
@@ -1431,7 +1436,7 @@ css_unescape :: proc(s: string) -> string {
     return strings.to_string(sb)
 }
 
-// Parseia um composto simples (tag.classe#id), ignorando pseudo-classes.
+// Parseia um composto, preservando suas restrições e pseudo-elemento alvo.
 @(private)
 parse_compound :: proc(key: string) -> (Compound, bool) {
     out: Compound
@@ -1528,7 +1533,7 @@ parse_compound :: proc(key: string) -> (Compound, bool) {
                     tgt := sel.parts[len(sel.parts) - 1]
                     safe := len(sel.parts) > 1 || tgt.tag != "" || tgt.id != "" ||
                             len(tgt.classes) > 0 || len(tgt.attrs) > 0 ||
-                            tgt.nth_kind != .None || tgt.empty_req || tgt.defined_req || tgt.scope_req || tgt.never ||
+                            len(tgt.nth) > 0 || tgt.empty_req || tgt.defined_req || tgt.scope_req || tgt.never ||
                             tgt.ui_states != {} || len(tgt.nots) > 0 || len(tgt.ors) > 0 || len(tgt.has) > 0 || tgt.dir_req != .None
                     if is_not && safe {
                         append(&out.nots, sel)
@@ -1579,26 +1584,24 @@ parse_compound :: proc(key: string) -> (Compound, bool) {
             formula, filter := split_nth_filter(arg)
             if !strings.equal_fold(name, "nth-child") && !strings.equal_fold(name, "nth-last-child") { formula = arg; filter = "" }
             if kind, a, b, ok := parse_structural(name, formula); ok {
+                constraint := Nth_Constraint{kind = kind, a = a, b = b}
                 if filter != "" {
                     best: [3]int
                     for part in split_selector_list_top(filter) {
                         sel, valid := parse_complex(strings.trim_space(part))
                         if valid {
-                            append(&out.nth_filter, sel)
+                            append(&constraint.filter, sel)
                             if specificity_compare(sel.specificity, best)>0 do best=sel.specificity
                         } else { out.never = true }
                     }
                     out.specificity = specificity_add(out.specificity, best)
                 }
-                if out.nth_kind == .None {
-                    out.nth_kind = kind; out.nth_a = a; out.nth_b = b
-                }
+                append(&out.nth, constraint)
                 i = p
                 continue
             }
-            // `:nth-*()` cujo ARGUMENTO não parseia (inválido, ou o `An+B of S`
-            // que não suportamos): casa NADA. Cair no balde de pseudo
-            // desconhecida faria `li:nth-child(2n of .x)` valer p/ TODO <li>.
+            // `:nth-*()` cujo ARGUMENTO não parseia: casa NADA. Cair no balde de pseudo
+            // desconhecida faria `li:nth-child(bogus)` valer p/ TODO <li>.
             if is_nth_family(name) {
                 out.never = true
                 i = p
@@ -1711,7 +1714,7 @@ parse_compound :: proc(key: string) -> (Compound, bool) {
             // estado — não são pseudo_only (o estado já restringe a aplicação).
         } else if out.pseudo == .Other {
             out.pseudo_only = true
-        } else if out.is_unresolved && out.nth_kind == .None && len(out.nots) == 0 {
+        } else if out.is_unresolved && len(out.nth) == 0 && len(out.nots) == 0 {
             // :is()/:where() com argumento não avaliável (ex.: seletor complexo) e
             // SEM nenhuma outra restrição no composto → casa NADA em vez da página
             // toda. Sem isto, `:where(.divide-y > :not(:last-child)){border-bottom…}`
@@ -1719,7 +1722,7 @@ parse_compound :: proc(key: string) -> (Compound, bool) {
             // id/atributo, o bloco não roda e a restrição existente vale — o :is
             // continua tratado como permissivo naquele caso.)
             out.pseudo_only = true
-        } else if out.pseudo == .None && out.nth_kind == .None && out.ui_states == {} && out.dir_req == .None &&
+        } else if out.pseudo == .None && len(out.nth) == 0 && out.ui_states == {} && out.dir_req == .None &&
                   !out.empty_req && !out.defined_req && !out.scope_req && !out.never &&
                   len(out.ors) == 0 && len(out.nots) == 0 && len(out.has) == 0 && !out.is_unresolved {
             // REDE DE SEGURANÇA da classe "composto vazio casa tudo": chegamos aqui
@@ -3419,8 +3422,11 @@ free_compound :: proc(p: ^Compound) {
     delete(p.attrs)
     for &ns in p.nots do free_selector(&ns)
     delete(p.nots)
-    for &s in p.nth_filter do free_selector(&s)
-    delete(p.nth_filter)
+    for &nth in p.nth {
+        for &s in nth.filter do free_selector(&s)
+        delete(nth.filter)
+    }
+    delete(p.nth)
     for &os in p.ors do free_selector(&os)
     delete(p.ors)
     for &h in p.has do free_selector(&h.sel)

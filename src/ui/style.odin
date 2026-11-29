@@ -8086,7 +8086,7 @@ compound_matches_node :: proc(c: csspkg.Compound, n: ^dompkg.Node, scope: ^dompk
     classes: []string
     if len(c.classes) > 0 do classes = node_classes_into(n, cls_buf[:])
     if !csspkg.compound_matches(c, n.tag, classes, id, n.attrs) do return false
-    if c.nth_kind != .None && !structural_matches(c, n, scope) do return false
+    for nth in c.nth do if !structural_matches(nth, n, scope) do return false
     if c.empty_req && !node_is_empty(n) do return false
     if c.defined_req && !dompkg.is_defined_element(n) do return false
     if c.dir_req != .None { // :dir(ltr)/:dir(rtl)
@@ -8179,27 +8179,27 @@ has_try :: proc(cand: ^dompkg.Node, sel: csspkg.Selector, idx: int, scope: ^domp
 // posição do nó entre os irmãos ELEMENTO do pai (1-based; *-of-type conta só
 // irmãos com a mesma tag).
 @(private="file")
-structural_matches :: proc(c: csspkg.Compound, n: ^dompkg.Node, scope: ^dompkg.Node) -> bool {
+structural_matches :: proc(c: csspkg.Nth_Constraint, n: ^dompkg.Node, scope: ^dompkg.Node) -> bool {
     p := n.parent
     if p == nil do return false
-    of_type := c.nth_kind == .Of_Type || c.nth_kind == .Last_Of_Type || c.nth_kind == .Only_Of_Type
+    of_type := c.kind == .Of_Type || c.kind == .Last_Of_Type || c.kind == .Only_Of_Type
     idx, total := 0, 0
     for ch in p.children {
         if ch.kind != .Element do continue
         if of_type && ch.tag != n.tag do continue
-        if len(c.nth_filter)>0 {
+        if len(c.filter)>0 {
             matched := false
-            for sel in c.nth_filter do if selector_matches_node(sel, ch, scope) { matched=true; break }
+            for sel in c.filter do if selector_matches_node(sel, ch, scope) { matched=true; break }
             if !matched do continue
         }
         total += 1
         if ch == n do idx = total
     }
     if idx == 0 do return false
-    #partial switch c.nth_kind {
+    #partial switch c.kind {
     case .Only, .Only_Of_Type:      return total == 1
-    case .Child, .Of_Type:          return csspkg.nth_matches(c.nth_a, c.nth_b, idx)
-    case .Last_Child, .Last_Of_Type: return csspkg.nth_matches(c.nth_a, c.nth_b, total - idx + 1)
+    case .Child, .Of_Type:          return csspkg.nth_matches(c.a, c.b, idx)
+    case .Last_Child, .Last_Of_Type: return csspkg.nth_matches(c.a, c.b, total - idx + 1)
     }
     return true
 }

@@ -731,16 +731,16 @@ test_parse_estruturais :: proc(t: ^testing.T) {
     rules, _ := parse("li:first-child{} li:nth-child(2n+1){} li:nth-child(odd){} tr:nth-child(-n + 3){} p:only-child{}")
     defer free_rules(&rules)
     testing.expect(t, len(rules) == 5, "5 regras parseadas")
-    c0 := rules[0].selectors[0].parts[0]
-    testing.expect(t, c0.nth_kind == .Child && c0.nth_a == 0 && c0.nth_b == 1, "first-child ≡ 0n+1")
-    c1 := rules[1].selectors[0].parts[0]
-    testing.expect(t, c1.nth_kind == .Child && c1.nth_a == 2 && c1.nth_b == 1, "nth-child(2n+1)")
-    c2 := rules[2].selectors[0].parts[0]
-    testing.expect(t, c2.nth_a == 2 && c2.nth_b == 1, "odd ≡ 2n+1")
-    c3 := rules[3].selectors[0].parts[0]
+    c0 := rules[0].selectors[0].parts[0].nth[0]
+    testing.expect(t, c0.kind == .Child && c0.a == 0 && c0.b == 1, "first-child ≡ 0n+1")
+    c1 := rules[1].selectors[0].parts[0].nth[0]
+    testing.expect(t, c1.kind == .Child && c1.a == 2 && c1.b == 1, "nth-child(2n+1)")
+    c2 := rules[2].selectors[0].parts[0].nth[0]
+    testing.expect(t, c2.a == 2 && c2.b == 1, "odd ≡ 2n+1")
+    c3 := rules[3].selectors[0].parts[0].nth[0]
     testing.expect(t, len(rules[3].selectors[0].parts) == 1, "espaço no An+B não fatia o seletor")
-    testing.expect(t, c3.nth_a == -1 && c3.nth_b == 3, "-n + 3")
-    testing.expect(t, rules[4].selectors[0].parts[0].nth_kind == .Only, "only-child")
+    testing.expect(t, c3.a == -1 && c3.b == 3, "-n + 3")
+    testing.expect(t, rules[4].selectors[0].parts[0].nth[0].kind == .Only, "only-child")
     testing.expect_value(t, rules[0].selectors[0].spec, 11) // tag(1) + pseudo-classe(10)
 }
 

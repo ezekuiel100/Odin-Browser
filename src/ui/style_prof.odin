@@ -67,7 +67,7 @@ style_prof_sel_desc :: proc(sel: css.Selector) -> string {
             for h in p.has { append(&b, style_prof_sel_desc(h.sel)); append(&b, ",") }
             append(&b, ")")
         }
-        if p.nth_kind != .None do append(&b, fmt.tprintf(":%v", p.nth_kind))
+        for nth in p.nth do append(&b, fmt.tprintf(":%v", nth.kind))
         if p.pseudo != .None do append(&b, fmt.tprintf("::%v", p.pseudo))
     }
     return string(b[:])
@@ -111,7 +111,7 @@ style_prof_classify_universal :: proc(rule: css.Rule, key: css.Compound) {
         case len(key.has) > 0:      k = ":has só"
         case key.pseudo != .None:   k = fmt.aprintf("::%v", key.pseudo)
         case key.state != .None:    k = fmt.aprintf(":%v", key.state)
-        case key.nth_kind != .None: k = ":nth"
+        case len(key.nth) > 0:      k = ":nth"
         case key.scope_req:         k = ":scope"
         case:                       k = "* puro"
         }

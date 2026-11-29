@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Structural pseudo-classes in a compound are independent constraints</title>
+<link rel="match" href="structural-conjunction-ref.html">
+<style>
+body { margin: 0; }
+section { margin-bottom: 4px; }
+i, b { display: block; width: 100px; height: 8px; background: green; }
+#a i:first-child:last-child,
+#c i:nth-child(odd):nth-child(even),
+#e i:first-child:nth-child(1 of .y),
+#f b:first-of-type:last-of-type { background: red; }
+#b i, #d .target { background: red; }
+#b i:first-child:last-child,
+#d i:nth-child(2 of .x):nth-child(1 of .y) { background: green; }
+</style>
+<section id="a"><i></i><i></i></section>
+<section id="b"><i></i></section>
+<section id="c"><i></i><i></i><i></i><i></i></section>
+<section id="d"><i class="x"></i><b></b><i class="target x y"></i><i class="y"></i><i class="x y"></i></section>
+<section id="e"><i class="x"></i><i class="y"></i></section>
+<section id="f"><i></i><b></b><b></b><i></i></section>

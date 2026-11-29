@@ -48,11 +48,13 @@ selector_deps :: proc(s: css.Selector, out: ^Sheet_Deps, depth := 0) {
     for c in s.combs do if c == .Adjacent || c == .Sibling do out^ += {.Sibling}
     for p in s.parts {
         if len(p.has) > 0 do out^ += {.Has}
-        if len(p.nth_filter) > 0 do out^ += {.Nth_Of}
+        for nth in p.nth {
+            if len(nth.filter) > 0 do out^ += {.Nth_Of}
+            for q in nth.filter do selector_deps(q, out, depth + 1)
+        }
         if p.empty_req do out^ += {.Empty}
         for q in p.nots do selector_deps(q, out, depth + 1)
         for q in p.ors do selector_deps(q, out, depth + 1)
-        for q in p.nth_filter do selector_deps(q, out, depth + 1)
     }
 }
 
