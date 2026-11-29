@@ -675,6 +675,7 @@ js_computed_style_inner :: proc(node: ^dompkg.Node, prop: string) -> string {
         return px(c.padding[i])
     }
     if i, k := side_index(prop, "border-", "-width"); k {
+        if c.border_style_none[i] do return "0px"
         return px(c.border_w[i])
     }
     if i, k := side_index(prop, "border-", "-color"); k {

@@ -1816,16 +1816,18 @@ build_inline_items :: proc(node: ^dompkg.Node, items: ^[dynamic]Inline_Item, sty
         // tratada no case .InlineBox do layout da linha (CSS 2.1 §10.8.1).
         if !root && len(items) > start_idx {
             if lc, ok := &styles[node]; ok {
-                left  := lc.margin[3] + lc.padding[3] + lc.border_w[3]
-                right := lc.margin[1] + lc.padding[1] + lc.border_w[1]
+                widths:=lc.border_w
+                for i in 0..<4 do if lc.border_style_none[i] do widths[i]=0
+                left  := lc.margin[3] + lc.padding[3] + widths[3]
+                right := lc.margin[1] + lc.padding[1] + widths[1]
                 if left  != 0 do items[start_idx].pad_before += left
                 if right != 0 do items[len(items) - 1].pad_after += right
                 // Fundo/borda de um elemento inline (não bloco): pinta uma caixa
                 // atrás do run (ex.: <a class=button>). Marca os itens do elemento
                 // que ainda não pertencem a um filho aninhado (igrp==0 → o mais
                 // interno vence). Ignora display:none (não chega aqui) e replaced.
-                bw_top := lc.border_w[0]
-                has_border := (bw_top + lc.border_w[1] + lc.border_w[2] + lc.border_w[3]) > 0 && !lc.border_style_none[0]
+                bw_top := widths[0]
+                has_border := (bw_top + widths[1] + widths[2] + widths[3]) > 0 && !lc.border_style_none[0]
                 // `background-clip:text` num elemento INLINE (o `<span class=gradient-text>`)
                 // reusa o MESMO agrupamento: o run de palavras do span vira um grupo,
                 // e o gradiente vai p/ a lista fora-de-linha da caixa que possui os
@@ -1843,13 +1845,13 @@ build_inline_items :: proc(node: ^dompkg.Node, items: ^[dynamic]Inline_Item, sty
                         items[k].ibd  = lc.border_c[0]
                         items[k].ibw  = has_border ? bw_top : 0
                         items[k].irad = lc.border_radius[0]
-                        items[k].ipt  = lc.padding[0] + lc.border_w[0]
-                        items[k].ipb  = lc.padding[2] + lc.border_w[2]
+                        items[k].ipt  = lc.padding[0] + widths[0]
+                        items[k].ipb  = lc.padding[2] + widths[2]
                     }
                     if lc.has_bg || has_border {
                         // inset horizontal só nas pontas do elemento (exclui margin).
-                        items[start_idx].ibl     = lc.padding[3] + lc.border_w[3]
-                        items[len(items) - 1].ibr = lc.padding[1] + lc.border_w[1]
+                        items[start_idx].ibl     = lc.padding[3] + widths[3]
+                        items[len(items) - 1].ibr = lc.padding[1] + widths[1]
                     }
                     if grad_txt do append(grads, Inline_Grad{grp, lc.grad})
                 }

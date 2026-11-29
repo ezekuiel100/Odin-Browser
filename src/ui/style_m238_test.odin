@@ -181,9 +181,9 @@ test_m238_border_medium :: proc(t: ^testing.T) {
     c6 := test_compute_one(".i{border-style:solid; border-width:2px}", "div", "i")
     testing.expectf(t, c6.border_w[0] == 2, "border-width vence o medium; veio %v", c6.border_w[0])
 
-    // estilo `none` não ganha largura nenhuma
+    // O shorthand reseta a largura omitida para medium; none impede sua pintura.
     c7 := test_compute_one(".i{border: none red}", "div", "i")
-    testing.expectf(t, c7.border_w[0] == 0, "border:none → 0; veio %v", c7.border_w[0])
+    testing.expect(t, c7.border_w[0] == 3 && c7.border_style_none[0], "border:none conserva medium com o traço desativado")
 }
 
 @(test)

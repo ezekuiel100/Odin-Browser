@@ -1061,6 +1061,7 @@ Computed :: struct {
     has_bg:        bool,
     hover:         Hover_Style, // overrides de :hover (não herda)
     anim_more: []Anim, // style-owned list; Box owns playback copies
+    motion_values: ^Motion_Values, // owned computed parameters, including inactive animations
     anim:          Anim,        // animation/@keyframes resolvido (não herda)
     weight:        Font_Weight, // font-weight (Regular/Semi/Bold; ver Font_Weight)
     italic:        bool, // font-style: italic/oblique (herda)
@@ -1272,6 +1273,7 @@ Computed :: struct {
     grid_area_n: int,
     // grid-area (item): nome da área (resolvido contra o parent em compute_node)
     grid_area_name: string,
+    grid_lines: [4]string, // owned specified endpoints; independent of layout's resolved span
     // linhas nomeadas do template (container): [foo] em grid-template-columns/rows
     grid_col_lines: [GRID_MAX_LINES]Grid_Line, grid_col_line_n: int,
     grid_row_lines: [GRID_MAX_LINES]Grid_Line, grid_row_line_n: int,
@@ -1331,6 +1333,7 @@ Computed :: struct {
 
     // overflow
     overflow_hidden: bool,  // legado: clipa ALGUM eixo (= ovf_clip_x || ovf_clip_y)
+    overflow_kinds: [2]Ovf_Kind, // computed axes, before conversion to painting flags
     ovf_clip_x: bool,       // clipa no eixo horizontal (overflow[-x]:hidden/clip/scroll/auto)
     ovf_clip_y: bool,       // clipa no eixo vertical
     overflow_scroll: bool,  // overflow:scroll/auto — clipa E rola (não herda)
@@ -1367,6 +1370,7 @@ Computed :: struct {
     transform_tx, transform_ty:         f32,
     transform_tx_pct, transform_ty_pct: bool,
     xform: ^XList,
+    x_ranges: [4][2]int, // translate, rotate, scale and transform operation ranges
     perspective: f32,
     perspective_ox, perspective_oy: f32,
     perspective_opx, perspective_opy: f32,
@@ -2000,6 +2004,7 @@ compute_node :: proc(n: ^dompkg.Node, inherit: Computed, vars: map[string]string
     comp.grid_row_start_auto = false; comp.grid_row_end_auto = false
     comp.grid_area_n = 0
     comp.grid_area_name = ""
+    comp.grid_lines = {}
     comp.grid_col_line_n = 0; comp.grid_row_line_n = 0
     comp.grid_col_start_name = ""; comp.grid_col_end_name = ""
     comp.grid_row_start_name = ""; comp.grid_row_end_name = ""
@@ -2022,12 +2027,14 @@ compute_node :: proc(n: ^dompkg.Node, inherit: Computed, vars: map[string]string
     comp.trans = {} // transition não herda
     comp.anim_more = nil
     comp.anim = {}          // animation não herda
+    comp.motion_values = nil
     // comp.cursor NÃO é resetado: herda do pai (comportamento CSS)
     comp.scroll_smooth = false // scroll-behavior não herda
     comp.scroll_margin_top = 0; comp.scroll_padding_top = 0 // scroll-margin/padding não herdam
     comp.overscroll_contain = false // overscroll-behavior não herda
     comp.appearance_none = false // appearance não herda
     comp.overflow_hidden = false
+    comp.overflow_kinds = {}
     comp.ovf_clip_x = false
     comp.ovf_clip_y = false
     comp.overflow_scroll = false
@@ -2106,6 +2113,14 @@ compute_node :: proc(n: ^dompkg.Node, inherit: Computed, vars: map[string]string
         // estilo padrão do "user agent" (ex.: <button>) — ANTES do CSS do autor,
         // para que regras da página possam sobrescrevê-lo.
         apply_ua_defaults(n, &comp)
+        ua, parent_style: ^Computed
+        if css_wide_present(merged) {
+            ua=new(Computed,context.temp_allocator); ua^=comp
+            parent_style=new(Computed,context.temp_allocator); parent_style^=inherit
+            if parent,ok := styles[n.parent]; ok do parent_style^ = parent
+        }
+        cascade_grid_prepare(&comp, &merged, parent_style)
+        cascade_motion_prepare(&comp, &merged, parent_style)
 
         // Atributos de APRESENTAÇÃO legados (HTML): bgcolor → background-color. Baixa
         // prioridade — o CSS do autor (apply_decls, a seguir) sobrepõe. Comum em
@@ -2153,118 +2168,14 @@ compute_node :: proc(n: ^dompkg.Node, inherit: Computed, vars: map[string]string
         }
 
         sp_t = style_prof_now()
-        apply_decls(&comp, merged, elem_vars, viewport_w, viewport_h, n)
+        apply_decls(&comp, merged, elem_vars, viewport_w, viewport_h, n, parent_style, ua)
         style_prof_add(.Apply, sp_t); sp_t = style_prof_now()
-        if v, ok := merged["z-index"]; ok && strings.equal_fold(strings.trim_space(resolve_var(v, elem_vars)), "inherit") {
-            comp.z_index = inherit.z_index
-            comp.z_index_set = inherit.z_index_set
-        }
-        // A fonte do elemento RAIZ define o `rem` do resto da página. Gravado aqui:
-        // as declarações da raiz já foram aplicadas e a recursão nos filhos só vem
-        // depois — então todo descendente já enxerga a base certa.
-        // ⚠️ as declarações da PRÓPRIA raiz que usam `rem` ficam com o valor
-        // anterior (o inicial), que é o que a spec manda para o `font-size` da raiz
-        // — e é a mesma ordem-de-propriedade que o `em` já tem neste motor.
-        if n.kind == .Element && n.tag == "html" do g_root_font_size = comp.font_size
-        // `background-clip: inherit` — a palavra-chave `inherit` (CSS Values §4.4)
-        // pega o valor COMPUTADO do pai. Fica AQUI, e não no apply_decls, porque
-        // só o compute_node tem o Computed do pai. Tratamento PONTUAL: o motor não
-        // tem `inherit` genérico (o único outro caso é `cursor`), e esta é a prop
-        // onde a falta doía — enquanto bg_clip vazava por herança, `inherit`
-        // "funcionava" por acidente; ao parar o vazamento (bg_clip não herda), o
-        // wpt css-backgrounds/background-clip-006 expôs a palavra-chave faltando.
-        for p in ([?]string{"background-clip", "-webkit-background-clip"}) {
-            if v, ok := merged[p]; ok && strings.equal_fold(strings.trim_space(v), "inherit") {
-                comp.bg_clip = inherit.bg_clip
-            }
-        }
-        // `font-weight: inherit` — mesmo motivo (só aqui existe o Computed do pai),
-        // mas com um agravante: `apply_ua_defaults` já pôs .Bold em h1..h6 ANTES
-        // das declarações do autor, então o `comp` que o apply_decls vê não tem
-        // mais o peso herdado — só `inherit.weight` tem. É o reset que TODO
-        // preflight moderno faz (`h1,…,h6 { font-weight: inherit }`, Tailwind
-        // incluso): sem isto, todo heading dentro de card/lista sai em negrito.
         if v, ok := merged["font-weight"]; ok {
-            fw := strings.trim_space(v)
-            if strings.equal_fold(fw, "inherit") do comp.weight = inherit.weight
-            // `bolder`/`lighter` são relativos ao peso do PAI — pelo mesmo
-            // agravante do h1..h6 (o apply_decls só viu o 700 do UA).
-            for kw in ([?]string{"bolder", "lighter"}) {
-                if strings.equal_fold(fw, kw) {
-                    if w, k := font_weight_token(kw, inherit.weight); k do comp.weight = w
-                }
+            if strings.equal_fold(v,"bolder") || strings.equal_fold(v,"lighter") {
+                if w,k := font_weight_token(v,inherit.weight); k do comp.weight=w
             }
         }
-        // ── palavras-chave CSS-wide (Values §7.3) que precisam do PAI ou do INICIAL ──
-        //
-        // Duas metades, e só estas duas precisam de código:
-        //   • `inherit` numa prop que NÃO herda — o valor tem de vir do pai, e só
-        //     aqui existe o Computed dele. O caso que doía é o reset clássico
-        //     `html{box-sizing:border-box} *{box-sizing:inherit}`: sem isto a
-        //     página inteira ficava em content-box (a declaração era ignorada) e
-        //     toda largura com padding saía maior.
-        //   • `initial` numa prop que HERDA — tem de QUEBRAR a herança. O `comp`
-        //     chega como cópia do pai, então ignorar a declaração deixava o valor
-        //     herdado: `color: initial` mantinha o vermelho do pai.
-        //
-        // As outras combinações JÁ estavam certas por construção e continuam sem
-        // código: `inherit`/`unset` em prop que herda = o valor que `comp` já traz;
-        // `initial`/`unset` em prop que não herda = o reset das não-herdadas que
-        // roda logo acima; `revert` = o valor do UA, que também já está em `comp`.
-        {
-            ini := computed_initial()
-            kw :: proc(merged: map[string]string, prop: string) -> (inh: bool, init: bool) {
-                v, ok := merged[prop]
-                if !ok do return false, false
-                t := strings.trim_space(v)
-                return strings.equal_fold(t, "inherit"), strings.equal_fold(t, "initial")
-            }
-            // `inherit` em prop que NÃO herda
-            if i, _ := kw(merged, "box-sizing");  i do comp.box_sizing = inherit.box_sizing
-            if i, _ := kw(merged, "display");     i {
-                comp.display_none         = inherit.display_none
-                comp.display_block        = inherit.display_block
-                comp.display_inline       = inherit.display_inline
-                comp.display_inline_block = inherit.display_inline_block
-                comp.display_flex         = inherit.display_flex
-                comp.display_grid         = inherit.display_grid
-                comp.display_contents     = inherit.display_contents
-                comp.display_inline_level = inherit.display_inline_level
-            }
-            if i, _ := kw(merged, "container"); i {
-                if _, has := merged["container-type"]; !has {
-                    comp.container_inline = inherit.container_inline; comp.container_size = inherit.container_size
-                }
-                if _, has := merged["container-name"]; !has do comp.container_name = inherit.container_name
-            }
-            if i, _ := kw(merged, "container-type"); i {
-                comp.container_inline = inherit.container_inline; comp.container_size = inherit.container_size
-            }
-            if i, _ := kw(merged, "container-name"); i do comp.container_name = inherit.container_name
-            if i, _ := kw(merged, "background-color"); i { comp.bg = inherit.bg; comp.has_bg = inherit.has_bg }
-            // `initial` em prop que HERDA
-            if _, x := kw(merged, "color");          x do comp.color          = ini.color
-            if _, x := kw(merged, "font-weight");    x do comp.weight         = ini.weight
-            if _, x := kw(merged, "font-style");     x do comp.italic         = ini.italic
-            if _, x := kw(merged, "font-size");      x do comp.font_size      = ini.font_size
-            if _, x := kw(merged, "line-height");    x do comp.line_height    = ini.line_height
-            if _, x := kw(merged, "text-align");     x do comp.text_align     = ini.text_align
-            if _, x := kw(merged, "letter-spacing"); x do comp.letter_spacing = ini.letter_spacing
-            if _, x := kw(merged, "font-kerning"); x do comp.font_kerning = ini.font_kerning
-            if _, x := kw(merged, "word-spacing");   x do comp.word_spacing   = ini.word_spacing
-            if _, x := kw(merged, "white-space");    x do comp.white_space    = ini.white_space
-            if _, x := kw(merged, "overflow-wrap"); x { comp.break_word = false; comp.wrap_anywhere = false }
-            if _, x := kw(merged, "word-wrap"); x { comp.break_word = false; comp.wrap_anywhere = false }
-            if _, x := kw(merged, "word-break"); x do comp.break_all = false
-            if _, x := kw(merged, "visibility");     x do comp.invisible      = ini.invisible
-            if _, x := kw(merged, "text-transform"); x do comp.text_transform = ini.text_transform
-            if _, x := kw(merged, "list-style-type"); x do comp.list_style    = ini.list_style
-            if _,x:=kw(merged,"writing-mode"); x do comp.writing_mode=.Horizontal
-            if _,x:=kw(merged,"text-orientation"); x do comp.text_orientation=.Mixed
-            if _, x := kw(merged, "direction");      x do comp.direction      = ini.direction
-            if _, x := kw(merged, "text-indent"); x { comp.text_indent = 0; comp.text_indent_pct = false; comp.indent_each_line = false; comp.indent_hanging = false }
-            if _, x := kw(merged, "text-align-last"); x do comp.has_text_align_last = false
-        }
+        if n.kind == .Element && n.tag == "html" do g_root_font_size = comp.font_size
         if comp.text_align == .Match_Parent do comp.text_align = align_physical(inherit.text_align, inherit.direction)
         resolve_animation(&comp, merged, kf, elem_vars, viewport_w, viewport_h)
         collect_svg_css(&comp, merged, elem_vars, viewport_w, viewport_h)
@@ -2457,6 +2368,8 @@ compute_node :: proc(n: ^dompkg.Node, inherit: Computed, vars: map[string]string
     child_inherit.hover = {} // :hover pertence só a este nó (não herda)
     child_inherit.anim_more = nil
     child_inherit.anim = {}  // animation não herda
+    child_inherit.grid_lines = {}
+    child_inherit.motion_values = nil
     // Os pseudo-elementos ::before/::after pertencem SÓ a este nó. Sem isto, os
     // filhos herdam os ponteiros ^Computed do pai; nós que não são Element pulam
     // a atribuição em 308-309 e ficam com o ponteiro aliased → free_styles libera
@@ -2484,6 +2397,12 @@ free_styles :: proc(styles: map[^dompkg.Node]Computed) {
     // o painter segura um ALIAS deste mapa; soltar antes de liberar os buckets
     svg_css_clear()
     for _, comp in styles {
+        c := comp
+        free_cascade_values(&c)
+        if comp.before != nil do free_cascade_values(comp.before)
+        if comp.after != nil do free_cascade_values(comp.after)
+        if comp.first_letter != nil do free_cascade_values(comp.first_letter)
+        if comp.placeholder != nil do free_cascade_values(comp.placeholder)
         if comp.before != nil { delete(comp.before.content); free(comp.before) }
         if comp.after  != nil { delete(comp.after.content);  free(comp.after)  }
         if comp.first_letter != nil { free(comp.first_letter) }
@@ -2518,8 +2437,11 @@ compute_pseudo :: proc(n: ^dompkg.Node, parent: Computed, vars: map[string]strin
         transform_sx = 1, transform_sy = 1, transform_ox = 0.5, transform_oy = 0.5,
         xf_a = 1, xf_d = 1,
     }
-    apply_decls(&pc, decls, vars, vw, vh, n)
-    if !pc.has_content do return nil // content:none/normal
+    parent_source:=new(Computed,context.temp_allocator); parent_source^=parent
+    cascade_grid_prepare(&pc, &decls, parent_source)
+    cascade_motion_prepare(&pc, &decls, parent_source)
+    apply_decls(&pc, decls, vars, vw, vh, n, parent_source)
+    if !pc.has_content { free_cascade_values(&pc); return nil } // content:none/normal
 
     out := new(Computed)
     out^ = pc
@@ -2545,7 +2467,10 @@ compute_first_letter :: proc(n: ^dompkg.Node, parent: Computed, vars: map[string
         transform_sx = 1, transform_sy = 1, transform_ox = 0.5, transform_oy = 0.5,
         xf_a = 1, xf_d = 1,
     }
-    apply_decls(&pc, decls, vars, vw, vh, n)
+    parent_source:=new(Computed,context.temp_allocator); parent_source^=parent
+    cascade_grid_prepare(&pc, &decls, parent_source)
+    cascade_motion_prepare(&pc, &decls, parent_source)
+    apply_decls(&pc, decls, vars, vw, vh, n, parent_source)
 
     out := new(Computed)
     out^ = pc
@@ -2575,7 +2500,10 @@ compute_placeholder :: proc(n: ^dompkg.Node, parent: Computed, vars: map[string]
         transform_sx = 1, transform_sy = 1, transform_ox = 0.5, transform_oy = 0.5,
         xf_a = 1, xf_d = 1,
     }
-    apply_decls(&pc, decls, vars, vw, vh, n)
+    parent_source:=new(Computed,context.temp_allocator); parent_source^=parent
+    cascade_grid_prepare(&pc, &decls, parent_source)
+    cascade_motion_prepare(&pc, &decls, parent_source)
+    apply_decls(&pc, decls, vars, vw, vh, n, parent_source)
 
     out := new(Computed)
     out^ = pc
@@ -2605,7 +2533,7 @@ vars_memo_reset :: proc() {
     g_vars_memo = make(map[string]map[string]string, context.temp_allocator)
 }
 
-@(private="file")
+@(private)
 vars_with_decls :: proc(vars: map[string]string, merged: map[string]string, noinh: []Noinherit_Prop = nil) -> map[string]string {
     Pair :: struct { k, v: string }
     pairs: [dynamic]Pair
@@ -3048,8 +2976,7 @@ when CASCADEPROBE {
 }
 
 collect_decls :: proc(n: ^dompkg.Node, rules: ^[dynamic]csspkg.Rule, candidates: []int, viewport_w: f32, want: csspkg.Pseudo_Kind = .None, state: csspkg.Element_State = .None, styles: ^map[^dompkg.Node]Computed = nil, masks: []Pass_Set = nil, inherited_dir: Directionality = .Ltr, inherited_vars: map[string]string = nil, inherited_mode: Writing_Mode = .Horizontal, noinh: []Noinherit_Prop = nil) -> map[string]string {
-    Win :: struct { spec: Cascade_Priority, order: Cascade_Order, val: string }
-    wins := make(map[string]Win, context.temp_allocator)
+    Win :: Cascade_Win
     // Não reduzir antes do rollback: precisamos inclusive dos perdedores da camada.
     originals := make(map[string][dynamic]Win, context.temp_allocator)
     retain :: proc(all: ^map[string][dynamic]Win, prop: string, w: Win) {
@@ -3092,15 +3019,6 @@ collect_decls :: proc(n: ^dompkg.Node, rules: ^[dynamic]csspkg.Rule, candidates:
     // não filtra nada, exatamente como antes.
     pass, pass_ok := pass_of(want, state)
     filter := pass_ok && masks != nil
-
-    // Importância > inline > layer > tupla de especificidade; ordem separada.
-    consider :: proc(wins: ^map[string]Win, prop: string, spec: Cascade_Priority, order: Cascade_Order, val: string) {
-        if w, ok := wins[prop]; ok {
-            if cascade_priority_compare(spec, w.spec) < 0 do return
-            if spec == w.spec && cascade_order_compare(order, w.order) < 0 do return
-        }
-        wins[prop] = Win{spec, order, val}
-    }
 
     anc_filter := g_anc_idx != nil && g_anc_rules == rules
     when STYLEPROF { sp_c := style_prof_now() }
@@ -3200,603 +3118,14 @@ collect_decls :: proc(n: ^dompkg.Node, rules: ^[dynamic]csspkg.Rule, candidates:
     }
 
     when STYLEPROF { style_prof_sub(1, sp_c); sp_c = style_prof_now() }
-    // Rollback ANTES dos aliases/lógicas/shorthands: o resto da pipeline continua
-    // usando Win/consider, mas só recebe vencedores sem o token revert-layer.
-    // Esta cascata representa uma única origem (autor); @property é fallback.
-    // Sem candidato restante, a ausência deixa herança/inicial ao apply_decls.
-    // Não expande all nem shorthands aqui: a arquitetura ainda os aplica depois
-    // da cascata; rollback entre shorthand e longhand não é completo.
-    for prop, list in originals {
-        // Caso esmagador: UMA declaração p/ a prop. O laço abaixo daria o mesmo
-        // resultado (ela vence; ou, sendo revert-layer, remove a própria camada
-        // e não sobra ninguém) — sem alocar `removed` por prop por elemento.
-        if len(list) == 1 && !g_style_legacy {
-            if !strings.equal_fold(strings.trim_space(list[0].val), "revert-layer") do wins[prop] = list[0]
-            continue
-        }
-        removed := make([]bool, len(list), context.temp_allocator)
-        for {
-            best := -1
-            for w, i in list {
-                if removed[i] do continue
-                if best < 0 {
-                    best = i
-                } else {
-                    cmp := cascade_priority_compare(w.spec, list[best].spec)
-                    if cmp > 0 || (cmp == 0 && cascade_order_compare(w.order, list[best].order) >= 0) do best = i
-                }
-            }
-            if best < 0 do break
-            w := list[best]
-            if !strings.equal_fold(strings.trim_space(w.val), "revert-layer") {
-                wins[prop] = w
-                break
-            }
-            // CSS Cascade 5 §7.3.5: remove a camada inteira, não apenas o
-            // vencedor. Important também remove as declarações ENTRE os níveis
-            // important/normal dessa camada, mas pode cair em outra important.
-            // Inline é categoria própria: important inline NÃO apaga important
-            // de folhas de autor; só remove as declarações inline desta prop.
-            for other, i in list {
-                p := other.spec
-                if p.layer == csspkg.LAYER_REGISTERED && w.spec.layer != csspkg.LAYER_REGISTERED do continue
-                if w.spec.inline {
-                    if p.inline do removed[i] = true
-                } else if w.spec.important && !p.important {
-                    if p.inline || csspkg.layer_compare(csspkg.Rule{layer_rank = p.layer}, csspkg.Rule{layer_rank = w.spec.layer}, false) >= 0 do removed[i] = true
-                } else if p.inline == w.spec.inline && p.layer == w.spec.layer {
-                    removed[i] = true
-                }
-            }
-            removed[best] = true // garante progresso inclusive para fallbacks
-        }
-    }
+    wins := cascade_resolve_components(originals, inherited_vars, noinh, inherited_mode, inherited_dir)
+
     when CASCADEPROBE {
-        if casc_alvo {
-            for prop, w in wins {
-                if CASCADE_PROP != "" && !strings.contains(prop, CASCADE_PROP) do continue
-                fmt.eprintfln("[casc]   >>> VENCEU %-16s = %-20s prio=%v ordem=%v", prop, w.val, w.spec, w.order)
-            }
+        if casc_alvo do for prop,w in wins {
+            if CASCADE_PROP!="" && !strings.contains(prop,CASCADE_PROP) do continue
+            fmt.eprintfln("[casc]   >>> VENCEU %-16s = %-20s prio=%v ordem=%v",prop,w.val,w.spec,w.order)
         }
     }
-
-    // Compute custom properties before splitting shorthands or logical pairs.
-    // Invalid winning substitutions retain their priority as `unset`; dropping
-    // them here would incorrectly revive a losing longhand.
-    custom := make(map[string]string, context.temp_allocator)
-    for prop, w in wins do if strings.has_prefix(prop, "--") do custom[prop] = w.val
-    local_vars := vars_with_decls(inherited_vars, custom, noinh)
-    for prop, w in wins {
-        if strings.has_prefix(prop, "--") do continue
-        if has_var, _ := csspkg.variable_syntax(w.val); has_var {
-            value, ok := csspkg.substitute_vars(w.val, local_vars)
-            if !ok || !css_declaration_valid(prop, value) do value = "unset"
-            wins[prop] = Win{w.spec, w.order, value}
-        }
-    }
-
-    // all competes at its own source position before aliases and shorthands
-    // are expanded. Custom properties, direction and unicode-bidi are excluded.
-    if all, ok := wins["all"]; ok {
-        lost := make([dynamic]string, context.temp_allocator)
-        for prop, w in wins {
-            if prop == "all" || prop == "direction" || prop == "unicode-bidi" || strings.has_prefix(prop, "--") do continue
-            cmp := cascade_priority_compare(all.spec, w.spec)
-            if cmp > 0 || (cmp == 0 && cascade_order_compare(all.order, w.order) > 0) do append(&lost, prop)
-        }
-        for prop in lost do delete_key(&wins, prop)
-    }
-
-    when STYLEPROF { style_prof_sub(2, sp_c); sp_c = style_prof_now() }
-    // ── Aliases de FORNECEDOR e LEGADOS → props padrão ──
-    // Reinjetados com a MESMA spec/ordem do original, então entre REGRAS a
-    // cascata decide sozinha ("prefixado antes, padrão depois" → padrão vence).
-    // Só aliasamos o que NÃO é conhecido por si (-webkit-mask-image e
-    // -webkit-line-clamp têm tratamento PRÓPRIO em apply_decls; aliasá-los
-    // p/ mask-image/line-clamp quebraria a semântica).
-    {
-        // Standard and prefixed spellings compete at their original source
-        // positions, including when they appear in the same declaration block.
-        alias :: proc(wins: ^map[string]Win, prop: string, spec: Cascade_Priority, order: Cascade_Order, val: string) {
-            if w, ok := wins[prop]; ok {
-                if cascade_priority_compare(spec, w.spec) < 0 do return
-                if spec == w.spec && cascade_order_compare(order, w.order) <= 0 do return
-            }
-            wins[prop] = Win{spec, order, val}
-        }
-
-        // 1. Prefixo genérico: -webkit-/-moz-/-ms-/-o- + prop conhecida.
-        //    (coletamos as chaves antes de mutar o mapa — iterar mutando é UB)
-        prefixed := make([dynamic]string, 0, 8, context.temp_allocator)
-        for prop in wins {
-            if len(prop) > 1 && prop[0] == '-' && !strings.has_prefix(prop, "--") do append(&prefixed, prop)
-        }
-        for prop in prefixed {
-            // Positioned image masks share semantics with their WebKit aliases.
-            // Canonicalize before shorthand/longhand competition, retaining the
-            // original priority rather than preferring standard spelling later.
-            if prop == "-webkit-mask" || prop == "-webkit-mask-image" || prop == "-webkit-mask-size" ||
-               prop == "-webkit-mask-position" || prop == "-webkit-mask-repeat" ||
-               prop == "-webkit-mask-origin" || prop == "-webkit-mask-clip" {
-                w := wins[prop]
-                alias(&wins, prop[len("-webkit-"):], w.spec, w.order, w.val)
-                delete_key(&wins, prop)
-                continue
-            }
-            if css_prop_is_known(prop) do continue // já tem semântica própria
-            base := ""
-            for pfx in ([?]string{"-webkit-", "-moz-", "-ms-", "-o-"}) {
-                if strings.has_prefix(prop, pfx) { base = prop[len(pfx):]; break }
-            }
-            if base == "" || !css_prop_is_known(base) do continue
-            w := wins[prop]
-            alias(&wins, base, w.spec, w.order, w.val)
-            delete_key(&wins, prop)
-        }
-
-        // 2. Legados com VALORES diferentes (flexbox 2009/2012 e grid-gap).
-        //    O mapa de valores traduz start/end/justify/distribute; valor não
-        //    listado passa cru (center/baseline/stretch já batem).
-        Legacy :: struct { old, new: string, vals: bool }
-        legacies := [?]Legacy{
-            {"-webkit-box-align",       "align-items",     true},
-            {"-ms-flex-align",          "align-items",     true},
-            {"-webkit-box-pack",        "justify-content", true},
-            {"-ms-flex-pack",           "justify-content", true},
-            {"-ms-flex-item-align",     "align-self",      true},
-            {"-ms-flex-line-pack",      "align-content",   true},
-            {"-ms-flex-positive",       "flex-grow",       false},
-            {"-ms-flex-negative",       "flex-shrink",     false},
-            {"-ms-flex-preferred-size", "flex-basis",      false},
-            {"-ms-flex-order",          "order",           false},
-            {"-webkit-box-ordinal-group","order",          false},
-            {"-webkit-box-flex",        "flex-grow",       false},
-            {"-moz-box-flex",           "flex-grow",       false},
-            // início/fim LÓGICOS com prefixo: viram a prop lógica padrão, que o
-            // bloco seguinte (lógicas → físicas) traduz. É por isso que este bloco
-            // roda ANTES daquele.
-            {"-webkit-padding-start", "padding-inline-start", false},
-            {"-webkit-padding-end",   "padding-inline-end",   false},
-            {"-moz-padding-start",    "padding-inline-start", false},
-            {"-moz-padding-end",      "padding-inline-end",   false},
-            {"-webkit-margin-before", "margin-block-start",   false},
-            {"-webkit-margin-after",  "margin-block-end",     false},
-            {"-moz-margin-before",    "margin-block-start",   false},
-            {"-moz-margin-after",     "margin-block-end",     false},
-            {"-webkit-padding-before","padding-block-start",  false},
-            {"-webkit-padding-after", "padding-block-end",    false},
-            {"-webkit-margin-start",  "margin-inline-start",  false},
-            {"-webkit-margin-end",    "margin-inline-end",    false},
-            {"-moz-margin-start",     "margin-inline-start",  false},
-            {"-moz-margin-end",       "margin-inline-end",    false},
-            // quebra de coluna legada (Multi-column L1)
-            {"-webkit-column-break-inside", "break-inside", false},
-            {"-moz-column-break-inside",    "break-inside", false},
-            {"-webkit-column-break-before", "break-before", false},
-            {"-webkit-column-break-after",  "break-after",  false},
-            // grid-gap: nomes obsoletos do Grid L1, mesmos valores
-            {"grid-gap",         "gap",        false},
-            {"grid-column-gap",  "column-gap", false},
-            {"grid-row-gap",     "row-gap",    false},
-        }
-        for m in legacies {
-            w, ok := wins[m.old]
-            if !ok do continue
-            val := w.val
-            if m.vals {
-                switch strings.to_lower(strings.trim_space(val), context.temp_allocator) {
-                case "start":      val = "flex-start"
-                case "end":        val = "flex-end"
-                case "justify":    val = "space-between"
-                case "distribute": val = "space-around"
-                }
-            }
-            alias(&wins, m.new, w.spec, w.order, val)
-            delete_key(&wins, m.old)
-        }
-
-        // 2b. -webkit-box-direction: reverse — o eixo vem do -webkit-box-orient
-        //     (que NÃO aliaso: ele tem semântica própria no -webkit-line-clamp).
-        if w, ok := wins["-webkit-box-direction"]; ok {
-            if strings.equal_fold(strings.trim_space(w.val), "reverse") {
-                vert := false
-                if o, ok2 := wins["-webkit-box-orient"]; ok2 {
-                    lv := strings.to_lower(strings.trim_space(o.val), context.temp_allocator)
-                    vert = lv == "vertical" || lv == "block-axis"
-                }
-                alias(&wins, "flex-direction", w.spec, w.order, vert ? "column-reverse" : "row-reverse")
-            }
-            delete_key(&wins, "-webkit-box-direction")
-        }
-
-        // 3. flex-flow: <flex-direction> || <flex-wrap> (ordem livre).
-        if w, ok := wins["flex-flow"]; ok {
-            if css_value_keyword(w.val, "inherit initial unset revert revert-layer") {
-                alias(&wins, "flex-direction", w.spec, w.order, w.val)
-                alias(&wins, "flex-wrap", w.spec, w.order, w.val)
-            }
-
-            for t in strings.fields(w.val, context.temp_allocator) {
-                switch strings.to_lower(t, context.temp_allocator) {
-                case "row", "row-reverse", "column", "column-reverse":
-                    alias(&wins, "flex-direction", w.spec, w.order, t)
-                case "nowrap", "wrap", "wrap-reverse":
-                    alias(&wins, "flex-wrap", w.spec, w.order, t)
-                }
-            }
-            delete_key(&wins, "flex-flow")
-        }
-
-        // 4. Longhands de linha de grid → o shorthand "<start> / <end>" que o
-        //    motor já entende (parse_grid_line). Ausente = "auto".
-        GridPair :: struct { start, end, short: string }
-        for m in ([?]GridPair{{"grid-column-start","grid-column-end","grid-column"},
-                              {"grid-row-start","grid-row-end","grid-row"}}) {
-            ws, has_s := wins[m.start]
-            we, has_e := wins[m.end]
-            if !has_s && !has_e do continue
-            sv := has_s ? ws.val : "auto"
-            ev := has_e ? we.val : "auto"
-            spec, order := ws.spec, ws.order
-            if !has_s || (has_e && (cascade_priority_compare(we.spec, spec) > 0 || (we.spec == spec && cascade_order_compare(we.order, order) > 0))) {
-                spec, order = we.spec, we.order
-            }
-            alias(&wins, m.short, spec, order, strings.concatenate({sv, " / ", ev}, context.temp_allocator))
-            delete_key(&wins, m.start)
-            delete_key(&wins, m.end)
-        }
-    }
-
-    // ── Propriedades lógicas → físicas (horizontal-tb, direção calculada) ──
-    // O resto do motor só conhece top/right/bottom/left. Traduzimos as lógicas
-    // (inline = eixo horizontal, block = vertical) reinjetando-as via consider()
-    // com a mesma spec/ordem, para que compitam na cascata como as físicas.
-    // start = left/top, end = right/bottom. Depois removemos a lógica do mapa.
-    {
-        mode := inherited_mode
-        if w, ok := wins["writing-mode"]; ok {
-            v := strings.to_lower(strings.trim_space(w.val),context.temp_allocator)
-            if v=="vertical-rl" { mode=.Vertical_Rl } else if v=="vertical-lr" { mode=.Vertical_Lr } else if v=="horizontal-tb" || v=="initial" { mode=.Horizontal }
-        }
-        direction := inherited_dir
-        if w, ok := wins["direction"]; ok {
-            d := strings.to_lower(strings.trim_space(w.val), context.temp_allocator)
-            if d == "rtl" { direction = .Rtl } else if d == "ltr" || d == "initial" { direction = .Ltr }
-        }
-        Single :: struct { logical, physical: string }
-        singles := [?]Single{
-            // tamanho lógico (horizontal-tb: inline=width, block=height)
-            {"inline-size",     "width"},
-            {"block-size",      "height"},
-            {"min-inline-size", "min-width"},
-            {"max-inline-size", "max-width"},
-            {"min-block-size",  "min-height"},
-            {"max-block-size",  "max-height"},
-            {"margin-inline-start",  "margin-left"},
-            {"margin-inline-end",    "margin-right"},
-            {"margin-block-start",   "margin-top"},
-            {"margin-block-end",     "margin-bottom"},
-            {"padding-inline-start", "padding-left"},
-            {"padding-inline-end",   "padding-right"},
-            {"padding-block-start",  "padding-top"},
-            {"padding-block-end",    "padding-bottom"},
-            {"inset-inline-start",   "left"},
-            {"inset-inline-end",     "right"},
-            {"inset-block-start",    "top"},
-            {"inset-block-end",      "bottom"},
-            // bordas lógicas: longhands por lado (width/style/color)
-            {"border-inline-start-width", "border-left-width"},
-            {"border-inline-end-width",   "border-right-width"},
-            {"border-block-start-width",  "border-top-width"},
-            {"border-block-end-width",    "border-bottom-width"},
-            {"border-inline-start-style", "border-left-style"},
-            {"border-inline-end-style",   "border-right-style"},
-            {"border-block-start-style",  "border-top-style"},
-            {"border-block-end-style",    "border-bottom-style"},
-            {"border-inline-start-color", "border-left-color"},
-            {"border-inline-end-color",   "border-right-color"},
-            {"border-block-start-color",  "border-top-color"},
-            {"border-block-end-color",    "border-bottom-color"},
-            // bordas lógicas: shorthand por lado (border-inline-start: 1px solid red)
-            {"border-inline-start", "border-left"},
-            {"border-inline-end",   "border-right"},
-            {"border-block-start",  "border-top"},
-            {"border-block-end",    "border-bottom"},
-            // raios lógicos de canto: <block><inline> (horizontal-tb ltr →
-            // start=topo/esquerda, end=base/direita).
-            {"border-start-start-radius", "border-top-left-radius"},
-            {"border-start-end-radius",   "border-top-right-radius"},
-            {"border-end-start-radius",   "border-bottom-left-radius"},
-            {"border-end-end-radius",     "border-bottom-right-radius"},
-            // overflow lógico (horizontal-tb: block=vertical, inline=horizontal)
-            {"overflow-block",  "overflow-y"},
-            {"overflow-inline", "overflow-x"},
-        }
-        for m in singles {
-            if w, ok := wins[m.logical]; ok {
-                consider(&wins, logical_physical(m.physical,m.logical,mode,direction), w.spec, w.order, w.val)
-                delete_key(&wins, m.logical)
-            }
-        }
-        // Atalhos de eixo: 1-2 valores (<start> <end>?) → os dois lados físicos.
-        Axis :: struct { logical, side_start, side_end: string }
-        axes := [?]Axis{
-            {"margin-inline",  "margin-left",  "margin-right"},
-            {"margin-block",   "margin-top",   "margin-bottom"},
-            {"padding-inline", "padding-left", "padding-right"},
-            {"padding-block",  "padding-top",  "padding-bottom"},
-            {"inset-inline",   "left",         "right"},
-            {"inset-block",    "top",          "bottom"},
-            // bordas lógicas de eixo: 1-2 valores → os dois lados
-            {"border-inline-width", "border-left-width",  "border-right-width"},
-            {"border-block-width",  "border-top-width",   "border-bottom-width"},
-            {"border-inline-style", "border-left-style",  "border-right-style"},
-            {"border-block-style",  "border-top-style",   "border-bottom-style"},
-            {"border-inline-color", "border-left-color",  "border-right-color"},
-            {"border-block-color",  "border-top-color",   "border-bottom-color"},
-        }
-        for m in axes {
-            if w, ok := wins[m.logical]; ok {
-                // split_top_level (não strings.fields): UM valor pode ter espaços
-                // INTERNOS — `padding-inline: calc(var(--spacing) * 4)` é o que o
-                // Tailwind v4 emite p/ `px-4`. Picado por espaço, cada lado recebia
-                // um pedaço inválido ("calc(var(--spacing)" / "*") e o padding do
-                // botão sumia. Mesmo remédio já aplicado a `gap`.
-                toks := split_top_level(w.val)
-                start_v, end_v := w.val, w.val
-                if len(toks) >= 2 { start_v = toks[0]; end_v = toks[1] }
-                else if len(toks) == 1 { start_v = toks[0]; end_v = toks[0] }
-                consider(&wins, logical_physical(m.side_start,m.logical,mode,direction), w.spec, w.order, start_v)
-                consider(&wins, logical_physical(m.side_end,m.logical,mode,direction), w.spec, w.order, end_v)
-                delete_key(&wins, m.logical)
-            }
-        }
-        // Shorthands de borda lógica (border-inline/border-block): o valor
-        // INTEIRO ("1px solid red") vai aos dois lados — não se divide por espaço.
-        Both :: struct { logical, side_a, side_b: string }
-        boths := [?]Both{
-            {"border-inline", "border-left", "border-right"},
-            {"border-block",  "border-top",  "border-bottom"},
-        }
-        for m in boths {
-            if w, ok := wins[m.logical]; ok {
-                consider(&wins, logical_physical(m.side_a,m.logical,mode,direction), w.spec, w.order, w.val)
-                consider(&wins, logical_physical(m.side_b,m.logical,mode,direction), w.spec, w.order, w.val)
-                delete_key(&wins, m.logical)
-            }
-        }
-    }
-
-    // ── M243: família BORDER resolvida no nível do ÁTOMO (lado × sub-prop) ──
-    //
-    // O desempate pairwise (bloco seguinte) só sabe comparar ANCESTRAL com
-    // DESCENDENTE. `border-top` e `border-width` são IRMÃOS — nenhum contém o
-    // outro, mas os dois escrevem `border-top-width` —, e aí quem decidia era a
-    // ordem fixa do apply_decls, que roda border-<lado> ANTES de border-<sub>.
-    // Num dos dois sentidos o resultado saía errado (era a degradação declarada
-    // do M241, no teste m241_irmaos_sobrepostos_seguem_abertos).
-    //
-    // 💡 A saída não é apagar shorthand nenhum: os 12 longhands por lado são
-    // aplicados por ÚLTIMO (passo 4 do apply_border_props), então basta EMITIR o
-    // átomo vencedor e ele passa por cima de todos os passos anteriores. Nada é
-    // deletado, o shorthand segue rodando — e com isso `has_border`, a regra da
-    // LARGURA OMITIDA (`medium`) e o `style_none` continuam exatamente como
-    // estavam. Não-regressão por construção.
-    //
-    // Só roda com DUAS OU MAIS declarações da família: com uma não há conflito e
-    // o caminho antigo fica intocado.
-    borda_por_atomo := false
-    {
-        LADOS :: [4]string{"top", "right", "bottom", "left"}
-        SUBS  :: [3]string{"width", "style", "color"}
-
-        // A substituição já ocorreu antes dos aliases. A guarda conservadora
-        // mantém valores residuais não resolvidos fora da divisão por átomo.
-        tem_var := false
-        n_fam   := 0
-        nao_atomicas := make([dynamic]string, 0, 8, context.temp_allocator)
-        {
-            cand := make([dynamic]string, 0, 8, context.temp_allocator)
-            append(&cand, "border")
-            for l in LADOS do append(&cand, strings.concatenate({"border-", l}, context.temp_allocator))
-            for s in SUBS  do append(&cand, strings.concatenate({"border-", s}, context.temp_allocator))
-            for k in cand {
-                if w, ok := wins[k]; ok {
-                    n_fam += 1
-                    append(&nao_atomicas, k)
-                    if strings.contains(w.val, "var(") do tem_var = true
-                }
-            }
-            for l in LADOS do for s in SUBS {
-                if _, ok := wins[strings.concatenate({"border-", l, "-", s}, context.temp_allocator)]; ok do n_fam += 1
-            }
-        }
-
-        if n_fam >= 2 && !tem_var {
-            borda_por_atomo = true
-            // Componente <sub> de um valor de LADO ("1px solid red"). Espelha a
-            // classificação do parse_border_side: estilo por palavra-chave,
-            // largura por thin/medium/thick ou <length>, resto é cor.
-            // ⚠️ devolve ok=false para componente OMITIDO — e aí NÃO emitimos
-            // átomo. É de propósito: o shorthand da CSS reseta o omitido ao
-            // inicial, o que este motor nunca fez, e inventar isso aqui seria
-            // mudança de comportamento escondida dentro de um conserto de
-            // desempate. Fica igual ao de hoje, e anotado.
-            componente :: proc(val, sub: string) -> (string, bool) {
-                if css_value_keyword(val, "inherit initial unset revert revert-layer") do return val, true
-                for tok in split_top_level(strings.to_lower(val, context.temp_allocator)) {
-                    if st, _ := is_border_style_kw(tok); st {
-                        if sub == "style" do return tok, true
-                        continue
-                    }
-                    if _, k := border_width_token(tok, 16, 1280, 720); k {
-                        if sub == "width" do return tok, true
-                        continue
-                    }
-                    if sub == "color" do return tok, true
-                }
-                return "", false
-            }
-            // i-ésimo lado de um valor 1-4 ("1px 2px" → t=1px r=2px b=1px l=2px)
-            item4 :: proc(val: string, i: int) -> (string, bool) {
-                toks := split_top_level(val)
-                if len(toks) == 0 do return "", false
-                tabela := [4][4]int{{0,0,0,0}, {0,1,0,1}, {0,1,2,1}, {0,1,2,3}}
-                idx := tabela[min(max(len(toks), 1), 4) - 1]
-                return toks[idx[i]], true
-            }
-
-            // Vencedor de cada átomo, calculado ANTES de mexer no mapa.
-            Atomo :: struct { chave: string, winner: Win }
-            atomos := make([dynamic]Atomo, 0, 12, context.temp_allocator)
-            for l, li in LADOS {
-            for s in SUBS {
-                chave := strings.concatenate({"border-", l, "-", s}, context.temp_allocator)
-                best  := Win{order = Cascade_Order{rule = -1}}
-                // The original declaration position decides overlapping border
-                // shorthands, independently of the order we inspect the atoms.
-                melhor :: proc(best: ^Win, w: Win, val: string) {
-                    if best.order.rule < 0 || cascade_priority_compare(w.spec, best.spec) > 0 || (w.spec == best.spec && cascade_order_compare(w.order, best.order) >= 0) {
-                        best^ = Win{w.spec, w.order, val}
-                    }
-                }
-                if w, ok := wins["border"]; ok {
-                    if v, k := componente(w.val, s); k do melhor(&best, w, v)
-                }
-                if w, ok := wins[strings.concatenate({"border-", l}, context.temp_allocator)]; ok {
-                    if v, k := componente(w.val, s); k do melhor(&best, w, v)
-                }
-                if w, ok := wins[strings.concatenate({"border-", s}, context.temp_allocator)]; ok {
-                    if v, k := item4(w.val, li); k do melhor(&best, w, v)
-                }
-                if w, ok := wins[chave]; ok do melhor(&best, w, w.val)
-                if best.order.rule >= 0 do append(&atomos, Atomo{chave, best})
-            }
-            }
-            // Preserva a prioridade real do vencedor; o pairwise pula a família
-            // já resolvida, sem precisar de uma prioridade sentinela artificial.
-            for a in atomos do wins[a.chave] = a.winner
-        }
-    }
-
-    // SHORTHAND que vence o LONGHAND: o `decls` que devolvemos é PLANO (uma
-    // entrada por propriedade) e não diz de qual regra cada uma veio, então
-    // apply_decls só pode aplicá-las numa ordem fixa. Quando o shorthand ganha a
-    // cascata, o longhand perdedor tem de sair daqui — senão ele sobrevive à
-    // ordem fixa e vence quem deveria ter perdido. Era o at-supports-001 do WPT:
-    // `div{background-color:red}` (spec 1) + `.test1{background:green}` (spec 10)
-    // saía VERMELHO. O caminho inverso (longhand vence) continua resolvido pela
-    // ordem em apply_decls, onde o longhand roda por último.
-    //
-    // M241 — a tabela abaixo era de TRÊS shorthands com listas parciais, e o que
-    // não estava nela simplesmente NÃO COMPETIA: `padding` e `padding-left` são
-    // chaves distintas do `wins`, cada uma "vencia" a sua, e quem decidia era a
-    // ordem fixa de apply_decls. Foi assim que o "Skip to content" do github saiu
-    // errado — `.show-on-focus:not(:focus){padding:0!important}` perdendo para um
-    // utilitário `.px-2{padding-left:8px!important}` de especificidade MENOR.
-    //
-    // ⚠️ CADA par aqui exige que, em apply_decls, o SHORTHAND rode ANTES dos seus
-    // longhands: é essa ordem que resolve o caminho inverso (longhand vence →
-    // guardamos os dois, e o longhand sobrescreve o seu pedaço). A ordem foi
-    // `place-*` also checks the presence of a winning explicit longhand before
-    // applying its component. Overlapping border siblings are resolved above
-    // at the atomic level instead of by deleting whole shorthands.
-    {
-        Sh :: struct { sh: string, longhands: []string }
-        LADOS  :: [4]string{"top", "right", "bottom", "left"}
-        pares := []Sh{
-            {"margin",  {"margin-top", "margin-right", "margin-bottom", "margin-left"}},
-            {"padding", {"padding-top", "padding-right", "padding-bottom", "padding-left"}},
-            {"inset",   {"top", "right", "bottom", "left"}},
-            {"gap",      {"row-gap", "column-gap"}},
-            {"mask", {"mask-image", "mask-size", "mask-position", "mask-repeat", "mask-mode", "mask-origin", "mask-clip"}},
-            {"container", {"container-name", "container-type"}},
-            {"flex", {"flex-grow", "flex-shrink", "flex-basis"}},
-            {"columns", {"column-count", "column-width"}},
-            {"list-style", {"list-style-type", "list-style-position", "list-style-image"}},
-            {"place-items", {"align-items", "justify-items"}},
-            {"place-content", {"align-content", "justify-content"}},
-            {"place-self", {"align-self", "justify-self"}},
-            {"transition", {"transition-property", "transition-duration", "transition-timing-function", "transition-delay"}},
-            {"animation", {"animation-name", "animation-duration", "animation-delay", "animation-timing-function",
-                           "animation-iteration-count", "animation-direction", "animation-fill-mode", "animation-play-state"}},
-            {"border-image", {"border-image-source", "border-image-slice", "border-image-width", "border-image-outset", "border-image-repeat"}},
-            {"grid", {"grid-template", "grid-template-columns", "grid-template-rows", "grid-template-areas", "grid-auto-flow", "grid-auto-rows", "grid-auto-columns"}},
-            {"grid-template", {"grid-template-columns", "grid-template-rows", "grid-template-areas"}},
-            {"grid-area", {"grid-row", "grid-column"}},
-            {"scroll-margin", {"scroll-margin-top", "scroll-margin-right", "scroll-margin-bottom", "scroll-margin-left"}},
-            {"scroll-padding", {"scroll-padding-top", "scroll-padding-right", "scroll-padding-bottom", "scroll-padding-left"}},
-            {"overflow", {"overflow-x", "overflow-y"}},
-            {"outline",  {"outline-width", "outline-style", "outline-color"}},
-            {"text-decoration", {"text-decoration-line", "text-decoration-style",
-                                 "text-decoration-color", "text-decoration-thickness"}},
-            {"border-radius", {"border-top-left-radius", "border-top-right-radius",
-                               "border-bottom-right-radius", "border-bottom-left-radius"}},
-            // `border` alcança TODA a subárvore (os shorthands por lado, os box4 e
-            // os 12 longhands por lado); a comparação é transitiva, então listar os
-            // descendentes diretos não bastaria.
-            {"border", {"border-top", "border-right", "border-bottom", "border-left",
-                        "border-width", "border-color", "border-style",
-                        "border-top-width", "border-right-width", "border-bottom-width", "border-left-width",
-                        "border-top-style", "border-right-style", "border-bottom-style", "border-left-style",
-                        "border-top-color", "border-right-color", "border-bottom-color", "border-left-color"}},
-            {"border-width", {"border-top-width", "border-right-width", "border-bottom-width", "border-left-width"}},
-            {"border-style", {"border-top-style", "border-right-style", "border-bottom-style", "border-left-style"}},
-            {"border-color", {"border-top-color", "border-right-color", "border-bottom-color", "border-left-color"}},
-            // já existiam
-            {"background", {"background-color", "background-image", "background-size", "background-position",
-                            "background-position-x", "background-position-y", "background-repeat", "background-origin", "background-clip", "background-attachment"}},
-            {"background-position", {"background-position-x", "background-position-y"}},
-            {"font", {"font-style", "font-weight", "font-size", "line-height", "font-family", "font-kerning"}},
-        }
-        // border-top/right/bottom/left → os 3 longhands daquele lado
-        por_lado := make([dynamic]Sh, 0, 4, context.temp_allocator)
-        for l in LADOS {
-            base := strings.concatenate({"border-", l}, context.temp_allocator)
-            lhs  := make([]string, 3, context.temp_allocator)
-            lhs[0] = strings.concatenate({base, "-width"}, context.temp_allocator)
-            lhs[1] = strings.concatenate({base, "-style"}, context.temp_allocator)
-            lhs[2] = strings.concatenate({base, "-color"}, context.temp_allocator)
-            append(&por_lado, Sh{base, lhs})
-        }
-
-        resolve :: proc(wins: ^map[string]Win, p: Sh, probe: bool) {
-            w, ok := wins[p.sh]
-            if !ok do return
-            for lh in p.longhands {
-                l, ok2 := wins[lh]
-                if !ok2 do continue
-                // vence quem tem prioridade maior; empate desempata por ordem de fonte
-                if cascade_priority_compare(w.spec, l.spec) > 0 || (w.spec == l.spec && cascade_order_compare(w.order, l.order) > 0) {
-                    when CASCADEPROBE {
-                        if probe {
-                            fmt.eprintfln("[casc]   xxx APAGOU %-22s = %-20s (prio=%v ordem=%v) — perdeu p/ %s = %s (prio=%v ordem=%v)",
-                                lh, l.val, l.spec, l.order, p.sh, w.val, w.spec, w.order)
-                        }
-                    }
-                    delete_key(wins, lh)
-                }
-            }
-        }
-        // ⚠️ Quando o M243 resolveu a borda por ÁTOMO, a família inteira já está
-        // decidida e o pairwise não pode reabri-la (ele apagaria justamente o
-        // átomo vencedor de um IRMÃO). O `border-radius` não entra nessa família:
-        // é árvore de dois níveis, sem irmãos, e segue no pairwise.
-        eh_borda :: proc(sh: string) -> bool {
-            switch sh {
-            case "border", "border-top", "border-right", "border-bottom", "border-left", "border-width", "border-style", "border-color": return true
-            }
-            return false
-        }
-        for p in pares {
-            if borda_por_atomo && eh_borda(p.sh) do continue
-            resolve(&wins, p, casc_alvo)
-        }
-        if !borda_por_atomo {
-            for p in por_lado do resolve(&wins, p, casc_alvo)
-        }
-    }
-
     when STYLEPROF { style_prof_sub(3, sp_c) }
     out := make(map[string]string, context.temp_allocator)
     for prop, w in wins {
@@ -3810,6 +3139,7 @@ collect_decls :: proc(n: ^dompkg.Node, rules: ^[dynamic]csspkg.Rule, candidates:
 // `color:` é aplicado antes das demais props, então cur já está atualizado).
 @(private="file")
 parse_color_cc :: proc(v: string, cur: u32) -> (u32, bool) {
+    if strings.equal_fold(strings.trim_space(v), "transparent") do return COLOR_TRANSPARENT,true
     if strings.equal_fold(strings.trim_space(v), "currentcolor") do return cur, true
     return csspkg.parse_color(v)
 }
@@ -3937,7 +3267,7 @@ install_value_usable :: proc "contextless" () {
     csspkg.g_value_usable = value_usable
 }
 
-@(private="file")
+@(private)
 // Valores INICIAIS de todas as propriedades (o "zero" da spec). Os campos que
 // não aparecem aqui têm inicial = zero do tipo.
 computed_initial :: proc() -> Computed {
@@ -3961,8 +3291,18 @@ computed_initial :: proc() -> Computed {
                     grid_col_span = 1, grid_row_span = 1}
 }
 
-apply_decls :: proc(comp: ^Computed, raw_decls: map[string]string, vars: map[string]string, vw: f32 = 1280, vh: f32 = 720, node: ^dompkg.Node = nil) {
+apply_decls :: proc(comp: ^Computed, raw_decls: map[string]string, vars: map[string]string, vw: f32 = 1280, vh: f32 = 720, node: ^dompkg.Node = nil, parent: ^Computed = nil, ua: ^Computed = nil) {
     decls := raw_decls
+    parent_source,ua_source:=parent,ua
+    if css_wide_present(decls) && (parent_source==nil || ua_source==nil) {
+        base:=new(Computed,context.temp_allocator); base^=comp^
+        if parent_source==nil do parent_source=base
+        if ua_source==nil do ua_source=base
+    }
+    css_wide_current_colors(decls)
+    css_wide_overflow(decls,parent_source,ua_source)
+    css_wide_apply(comp, parent_source, ua_source, decls, node, false)
+    defer css_wide_apply(comp, parent_source, ua_source, decls, node, true)
     // Validate substitution results atomically, including shorthands. Invalid
     // var() results do not resurrect an earlier cascade candidate.
     filtered: map[string]string
@@ -4125,10 +3465,18 @@ apply_decls :: proc(comp: ^Computed, raw_decls: map[string]string, vars: map[str
         }
     }
     if v, ok := decls["background-position-x"]; ok {
-        comp.bg_pos_x = parse_bg_position_axis(resolve_var(v, vars), false, vw, vh)
+        for part,i in bg_split_layers(resolve_var(v,vars)) {
+            x:=parse_bg_position_axis(part,false,vw,vh)
+            if i==0 { comp.bg_pos_x=x }
+            else if i-1<len(comp.bg_extra) { comp.bg_extra[i-1].pos_x=x }
+        }
     }
     if v, ok := decls["background-position-y"]; ok {
-        comp.bg_pos_y = parse_bg_position_axis(resolve_var(v, vars), true, vw, vh)
+        for part,i in bg_split_layers(resolve_var(v,vars)) {
+            y:=parse_bg_position_axis(part,true,vw,vh)
+            if i==0 { comp.bg_pos_y=y }
+            else if i-1<len(comp.bg_extra) { comp.bg_extra[i-1].pos_y=y }
+        }
     }
     if v, ok := decls["object-fit"]; ok {
         switch strings.to_lower(strings.trim_space(resolve_var(v, vars)), context.temp_allocator) {
@@ -4359,12 +3707,13 @@ apply_decls :: proc(comp: ^Computed, raw_decls: map[string]string, vars: map[str
             }
             comp.ovf_clip_x = kx != .Visible
             comp.ovf_clip_y = ky != .Visible
-            if kx == .Scroll || kx == .Auto || ky == .Scroll || ky == .Auto do comp.overflow_scroll = true
+            comp.overflow_kinds={kx,ky}
+            comp.overflow_scroll=kx == .Scroll || kx == .Auto || ky == .Scroll || ky == .Auto
             comp.ovf_scroll_x = kx == .Scroll || kx == .Auto
             comp.ovf_scroll_y = ky == .Scroll || ky == .Auto
             // scroll container = hidden/scroll/auto (rolável programaticamente). `clip`
             // NÃO é — clipa mas não rola; p/ min-size:auto de flex item conta como visible.
-            if kx == .Hidden || ky == .Hidden || comp.overflow_scroll do comp.scroll_container = true
+            comp.scroll_container=kx == .Hidden || ky == .Hidden || comp.overflow_scroll
             comp.overflow_hidden = comp.ovf_clip_x || comp.ovf_clip_y
         }
     }
@@ -4499,9 +3848,10 @@ apply_decls :: proc(comp: ^Computed, raw_decls: map[string]string, vars: map[str
     defer delete(individual.ops)
     // Individual properties precede the transform list in T * R * S order.
     // Keep scalar compatibility channels alongside the complete operations.
+    range_start:=len(individual.ops)
     if v, ok := decls["translate"]; ok {
         lo := strings.to_lower(strings.trim_space(resolve_var(v, vars)), context.temp_allocator)
-        if lo != "" && lo != "none" {
+        if lo != "" && lo != "none" && !css_value_keyword(lo,"initial inherit unset revert") {
             // split_top_level, não strings.fields: o Tailwind v4 escreve cada eixo
             // como `calc(var(--spacing) * -1)` — com ESPAÇOS dentro dos parênteses.
             // Fatiado por espaço, o eixo Y virava "calc(0.25rem", não parseava, e o
@@ -4522,9 +3872,12 @@ apply_decls :: proc(comp: ^Computed, raw_decls: map[string]string, vars: map[str
             append(&individual.ops,op)
         }
     }
+    cascade_transform_inherit(comp,decls,parent_source,ua_source,&individual,0)
+    comp.x_ranges[0]={range_start,len(individual.ops)}
+    range_start=len(individual.ops)
     if v, ok := decls["rotate"]; ok {
         lo := strings.to_lower(strings.trim_space(resolve_var(v, vars)), context.temp_allocator)
-        if lo != "" && lo != "none" {
+        if lo != "" && lo != "none" && !css_value_keyword(lo,"initial inherit unset revert") {
             // rotate: <angle> | [x|y|z|<x> <y> <z>] && <angle>.
             // split_top_level pelo mesmo motivo do `translate` acima (`calc()`).
             toks := split_top_level(lo)
@@ -4577,9 +3930,12 @@ apply_decls :: proc(comp: ^Computed, raw_decls: map[string]string, vars: map[str
             }
         }
     }
+    cascade_transform_inherit(comp,decls,parent_source,ua_source,&individual,1)
+    comp.x_ranges[1]={range_start,len(individual.ops)}
+    range_start=len(individual.ops)
     if v, ok := decls["scale"]; ok {
         lo := strings.to_lower(strings.trim_space(resolve_var(v, vars)), context.temp_allocator)
-        if lo != "" && lo != "none" {
+        if lo != "" && lo != "none" && !css_value_keyword(lo,"initial inherit unset revert") {
             toks := split_top_level(lo) // idem: `scale: calc(105% * 1)` tem espaço dentro
 
             num :: proc(t: string) -> (f32, bool) {
@@ -4602,13 +3958,21 @@ apply_decls :: proc(comp: ^Computed, raw_decls: map[string]string, vars: map[str
             }
         }
     }
+    cascade_transform_inherit(comp,decls,parent_source,ua_source,&individual,2)
+    comp.x_ranges[2]={range_start,len(individual.ops)}
     if len(individual.ops)>0 {
         comp.xform=new(XList)
         x_copy(comp.xform,&individual)
     }
+    range_start=comp.xform!=nil ? len(comp.xform.ops) : 0
     if v, ok := decls["transform"]; ok {
-        parse_transform(comp, resolve_var(v, vars), comp.font_size, vw, vh)
+        if css_value_keyword(v,"initial inherit unset revert") {
+            if comp.xform==nil do comp.xform=new(XList)
+            cascade_transform_inherit(comp,decls,parent_source,ua_source,comp.xform,3)
+        } else { parse_transform(comp, resolve_var(v, vars), comp.font_size, vw, vh) }
     }
+    comp.x_ranges[3]={range_start,comp.xform!=nil ? len(comp.xform.ops) : 0}
+    cascade_transform_finish(comp,decls)
     if v, ok := decls["perspective"]; ok {
         if px,pct,k := parse_len(resolve_var(v,vars),comp.font_size,vw,vh); k && !pct && px>0 do comp.perspective=max(px,1)
     }
@@ -5586,6 +4950,7 @@ apply_decls :: proc(comp: ^Computed, raw_decls: map[string]string, vars: map[str
 
     // Coletor de props não implementadas (para debug/inventário)
     for prop in decls {
+        if strings.has_prefix(prop, "\x01") do continue // internal cascade metadata
         if strings.has_prefix(prop, "--") do continue // custom props são esperadas
         if css_prop_is_inert(prop) {
             css_gap_count(&g_css_inert, prop)
@@ -5706,7 +5071,7 @@ split_overflow_pos :: proc(v: string) -> (rest: string, ovf: Overflow_Pos) {
 
 // Tokeniza um shorthand place-*: `safe`/`unsafe` e `first`/`last` pertencem ao
 // token SEGUINTE (`place-items: safe center` é UM valor, não dois).
-@(private="file")
+@(private)
 place_tokens :: proc(v: string) -> []string {
     raw := strings.fields(strings.to_lower(strings.trim_space(v), context.temp_allocator), context.temp_allocator)
     out := make([dynamic]string, context.temp_allocator)
@@ -6327,12 +5692,17 @@ apply_bg_layers :: proc(comp: ^Computed, value: string, shorthand: bool) -> (fou
             if i == len(parts) - 1 {
                 if rgb, k := parse_color_cc(strings.trim_space(part), comp.color); k {
                     comp.bg = rgb; comp.has_bg = true; found_color = true
+                    if strings.equal_fold(strings.trim_space(part),"transparent") { comp.bg=0; comp.has_bg=false }
                 } else {
                     // ⚠️ split_top_level, NÃO strings.fields: cor funcional tem espaço
                     // DENTRO dos parênteses (`rgb(0 128 0)`) e o split por espaço a
                     // destruiria — é o defeito grepável do M172.
                     for tok in split_top_level(part) {
-                        if c, kk := parse_color_cc(tok, comp.color); kk { comp.bg = c; comp.has_bg = true; found_color = true; break }
+                        if c, kk := parse_color_cc(tok, comp.color); kk {
+                            comp.bg = c; comp.has_bg = true; found_color = true
+                            if strings.equal_fold(tok,"transparent") { comp.bg=0; comp.has_bg=false }
+                            break
+                        }
                     }
                 }
             }
@@ -6416,7 +5786,7 @@ parse_border :: proc(value: string, fs: f32, cur: u32 = 0, vw: f32 = 1280, vh: f
 
 // Palavra-chave de estilo de borda (não pintamos os tracejados; só importa
 // distinguir none/hidden, que zeram o lado).
-@(private="file")
+@(private)
 is_border_style_kw :: proc(s: string) -> (style: bool, none: bool) {
     switch s {
     case "none", "hidden":                       return true, true
@@ -6427,7 +5797,7 @@ is_border_style_kw :: proc(s: string) -> (style: bool, none: bool) {
 }
 
 // Comprimento de borda: thin/medium/thick ou um <length>.
-@(private="file")
+@(private)
 border_width_token :: proc(tok: string, fs, vw, vh: f32) -> (f32, bool) {
     switch tok {
     case "thin":   return 1, true
@@ -6846,7 +6216,7 @@ parse_list_style_type :: proc(tok: string) -> (List_Style, bool) {
 // Guarda o NÚMERO (o degrau da face embutida é do `fw_class`, no layout).
 // `base` = peso do PAI, p/ os relativos (Fonts 4 §2.2, tabela de bolder/lighter).
 // Antes `bolder` valia 700 fixo e `lighter` era ignorado.
-@(private="file")
+@(private)
 font_weight_token :: proc(tok: string, base: Font_Weight) -> (Font_Weight, bool) {
     switch tok {
     case "normal": return FW_NORMAL, true
@@ -6878,7 +6248,7 @@ font_weight_token :: proc(tok: string, base: Font_Weight) -> (Font_Weight, bool)
 
 // Este token do shorthand `font` é o TAMANHO? Só conta com UNIDADE (ou palavra-
 // chave de tamanho) — assim `700`/`400` continuam sendo peso, não tamanho.
-@(private="file")
+@(private)
 is_font_size_token :: proc(t: string) -> bool {
     switch t {
     case "xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large",
@@ -7220,6 +6590,8 @@ grid_resolve_named :: proc(lines: []Grid_Line, start_name, end_name: string) -> 
     if end_name != "" {
         s, sok := grid_lookup_line(lines, start_name)
         e, eok := grid_lookup_line(lines, end_name)
+        if !sok { s,sok=grid_lookup_line(lines,fmt.tprintf("%s-start",start_name)) }
+        if !eok { e,eok=grid_lookup_line(lines,fmt.tprintf("%s-end",end_name)) }
         if sok && eok {
             if e <= s do e = s + 1
             return s, e - s, true
@@ -8281,6 +7653,7 @@ parse_transform_origin :: proc(value:string) -> (ox,oy:f32) {
 // alimentam. `transform-origin` fica de fora: é outra propriedade.
 @(private="file")
 transform_reset :: proc(comp: ^Computed) {
+    comp.x_ranges = {}
     comp.has_transform  = false
     comp.transform_tx   = 0; comp.transform_ty   = 0
     comp.transform_tx_pct = false; comp.transform_ty_pct = false

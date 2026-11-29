@@ -54,7 +54,7 @@ As substituições preservam limites de tokens: `--n:12; width:var(--n)px` não 
 
 Resolver antes da expansão também elimina a degradação anterior das bordas com var() na competição por átomo. Invalidar um shorthand preserva a prioridade sobre longhands inferiores; flex-flow propaga esse reset aos seus dois componentes. Consultas aceitam uma referência var() bem formada mesmo quando o fallback contém uma unidade ainda não implementada: a decisão depende da substituição efetivamente utilizada.
 
-Esta etapa amplia as gramáticas implementadas, sem afirmar conformidade integral com todas as gramáticas CSS. Permanecem os parsers legados nas famílias não enumeradas, incluindo filter, border-image e os shorthands grid/mask; cálculos de domínios adicionais, recursos novos de animação e sintaxe completa de subgrid continuam limitados pelos avaliadores existentes. @property ainda não valida integralmente o descritor syntax nem implementa todo o registro tipado; attr()/env(), animation-taint e aplicação geral de CSS-wide contra defaults UA não foram completados nesta etapa. Também permanecem os limites de componentes omitidos, rollback entre shorthand/longhand e serialização CSSOM descritos abaixo.
+Esta etapa amplia as gramáticas implementadas, sem afirmar conformidade integral com todas as gramáticas CSS. Permanecem os parsers legados nas famílias não enumeradas, incluindo filter, border-image e os shorthands grid/mask; cálculos de domínios adicionais, recursos novos de animação e sintaxe completa de subgrid continuam limitados pelos avaliadores existentes. @property ainda não valida integralmente o descritor syntax nem implementa todo o registro tipado; attr()/env() e animation-taint não foram completados nesta etapa. A revisão de cascata de 29/11/2026, abaixo, amplia os resets de componentes, o rollback entre shorthand/longhand e a aplicação de CSS-wide. A serialização CSSOM continua com os limites descritos abaixo.
 
 Regressões: quatro testes em `src/css/variables_test.odin`, seis em `src/ui/css_variables_test.odin`, três em `src/ui/css_value_effects_test.odin`, um em `src/ui/css_value_grid_test.odin` e `tests/layout/variables-values.html`.
 
@@ -76,7 +76,7 @@ A cascata compara a posição da regra e depois a posição da declaração. Ali
 
 Declarações intercaladas com regras ou condições aninhadas geram trechos separados, na ordem do fonte e com os mesmos seletores/condições/camadas do pai. Trechos diretos mantêm a especificidade individual dos seletores-pai. Referências estáticas explícitas ou implícitas ao pai nas regras aninhadas agrupam listas e seletores complexos com a semântica de `:is()`. Pais com estados dinâmicos mantêm a expansão e o roteamento anteriores: a especificidade máxima de listas e o agrupamento de pais complexos nesses casos continuam limitados pelo matching funcional de estados. Ampersands em strings ou identificadores escapados permanecem literais.
 
-Esta etapa não completa a expansão de todos os shorthands: permanecem os limites anteriores de componentes omitidos, herança de palavras-chave CSS-wide e rollback entre shorthand/longhand com `revert-layer`. As consultas de container e os estados dinâmicos continuam com a cobertura anterior.
+Esta etapa preservava limites de componentes omitidos, herança de palavras-chave CSS-wide e rollback entre shorthand/longhand com `revert-layer`, tratados na revisão de 29/11/2026 abaixo. As consultas de container e os estados dinâmicos não foram ampliados nesta etapa.
 
 Regressões: `src/css/declaration_order_test.odin`, `src/ui/declaration_order_test.odin`, `src/js/js_declaration_order_test.odin` e `tests/layout/cascade-declaration-order.html`.
 
@@ -85,6 +85,28 @@ Validação: `test.ps1` passou nos oito pacotes (3.791 testes: 190 CSS, 1.134 UI
 ## Container queries
 
 A revisão de 26/11/2026 está em [CONTAINER-QUERIES.md](CONTAINER-QUERIES.md): seleção por tamanho medido, eixos, condições booleanas/listas, consultas aninhadas e invalidação.
+
+## Cascata por longhand — 29/11/2026
+
+`src/ui/cascade_components.odin` substitui o rollback por nome original e a disputa posterior entre shorthands por uma resolução comum de longhands. Cada candidato conserva importância, categoria inline, camada, especificidade e posição de origem. Aliases e propriedades lógicas convergem para os mesmos componentes físicos antes do rollback. As custom properties são resolvidas separadamente, preservando suas exclusões de `all`.
+
+Por exemplo, uma camada base com `margin:1px 2px 3px 4px` e uma camada superior com `margin:9px; margin-left:revert-layer` resultam em `9px 9px 9px 4px`. Reverter um componente não recupera outro candidato da mesma camada, e reverter um shorthand alcança os longhands que ele cobre. As regras anteriores de inversão de importância e de rollback inline continuam valendo. `all` participa pela mesma expansão, excluindo custom properties, direction e unicode-bidi.
+
+O esquema compartilhado cobre espaçamentos, bordas e border-image, raios, fundos, máscaras, font, flex/flex-flow, alinhamento, colunas, container, overflow, listas, decoração, Grid e parâmetros de animação/transição. Componentes omitidos recebem seus valores iniciais e mantêm a prioridade do shorthand. Substituições inválidas de var() ocupam seus componentes como unset, sem recuperar candidatos inferiores. As gramáticas e os limites de capacidade continuam sendo os dos parsers existentes.
+
+Palavras-chave são reconhecidas sem diferenciar maiúsculas, conservando a caixa dos nomes de animação. A determinação dos eixos lógicos também considera substituições em direction, writing-mode e all.
+
+`src/ui/cascade_keywords.odin` aplica inherit/initial/unset/revert a partir do estilo computado do pai, dos valores iniciais ou do snapshot UA anterior às declarações do autor. Coeficientes percentuais, limites de cálculo, identidades de fonte e flags acompanham a propriedade; medidas usadas pelo layout não são copiadas como valores computados. Os eixos de overflow são resolvidos antes de sua combinação. Fundos e máscaras mantêm independentes imagem, posição, tamanho e repetição.
+
+Os endpoints especificados de Grid e os parâmetros de animação/transição têm armazenamento próprio no estilo, incluindo parâmetros de animações inativas. Isso permite herdar uma duração sem animation-name no pai e herdar apenas uma ponta de posicionamento sem copiar o span usado pelo layout. As operações de translate/rotate/scale/transform conservam intervalos separados na lista, permitindo herdar uma propriedade sem absorver as outras. Os recursos novos são liberados tanto no caminho completo quanto nas substituições incrementais.
+
+Dois testes antigos foram ajustados: `font:inherit` passa a herdar explicitamente a família, e `border:none` conserva a largura inicial medium no modelo com o traço desativado; CSSOM expõe largura zero para esse traço. O caminho inline também desconsidera bordas none/hidden ao calcular avanço e fragmentos. Nomes implícitos `nome-start`/`nome-end` continuam funcionando após a expansão dos endpoints.
+
+Regressões: `src/ui/cascade_components_test.odin`, `cascade_components_incremental_owned_inheritance` em `src/ui/style_invalidation_structure_test.odin`, o golden `tests/layout/cascade-components.html` e o reftest `tests/reftest/cascade-components.html`. A fixture visual possui cinco caixas sem dependência de fonte; suas 25 medidas foram conferidas com Edge. No executável anterior o reftest difere 2,39% da referência explícita.
+
+Validação final: os oito pacotes de `test.ps1` passaram, totalizando 3.894 testes (198 CSS, 1.211 UI, 2.360 JS, 81 HTML, 6 rede, 20 Brotli, 10 WOFF2 e 8 varfont). As dez regressões novas também passaram com `ODIN_TEST_FAIL_ON_BAD_MEMORY=true`. O build otimizado passou nos 31 goldens, sem alterar nenhuma referência anterior, e nas 111 verificações principais de pintura, incluindo as suítes auxiliares. O reftest novo passou com diferença zero. WPT selecionado `css-cascade`, comparado por nome entre controle e versão final: 6 PASS / 6 FAIL / 0 ERROR nos dois executáveis, sem novas falhas. `all-prop-001` passou de 981 para 686 pixels diferentes, ainda acima do orçamento de 480; as outras cinco falhas mantiveram seus diffs. O WPT completo não foi executado. Logs locais: `_local/scratch/cascade-components-*-finalized.log`; os resultados do controle estão em `cascade-components-wpt-control-verified.log`.
+
+O suporte permanece limitado às propriedades, representações e gramáticas já modeladas pela engine. Esta revisão não completa todas as gramáticas CSS, o registro tipado de @property, a serialização/expansão de CSSStyleDeclaration ou as regras de origens de folhas de usuário. Não altera as limitações existentes de conteúdo SVG, múltiplas camadas de máscara ou valores de fundo que a representação atual não consegue armazenar integralmente.
 
 ## Referências e testes
 

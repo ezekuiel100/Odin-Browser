@@ -40,9 +40,9 @@ test_font_shorthand_familia :: proc(t: ^testing.T) {
     c4 := test_compute_one(`div{font:16px "Courier New", serif; font-family: Georgia}`)
     testing.expectf(t, c4.font_family == .Serif, "font-family longhand vence, veio %v", c4.font_family)
 
-    // CONTROLE: `font:inherit` não tem tamanho nem família — não pode mexer em nada
+    // CSS-wide no shorthand herda também a família, mesmo sem um nome explícito.
     c5 := test_compute_one(`div{font:inherit}`)
-    testing.expectf(t, !c5.has_font_family, "font:inherit não define família, veio has=%v", c5.has_font_family)
+    testing.expect(t, c5.font_family == .Sans && c5.font_fam_id == 0, "font:inherit conserva a família computada do pai")
 
     // CONTROLE: shorthand sem família (só tamanho) não zera nem inventa família
     c6 := test_compute_one(`div{font:16px}`)

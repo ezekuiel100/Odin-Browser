@@ -550,6 +550,33 @@ selector_structural_conjunction_invalidation :: proc(t: ^testing.T) {
     expect_reused_layout_full(t, &tab)
 }
 
+@(test)
+cascade_components_incremental_owned_inheritance :: proc(t: ^testing.T) {
+    doc:=html.parse(`<html><body><main id="parent"><div id="child"></div></main><aside>keep</aside></body></html>`)
+    defer dom.free_tree(doc)
+    tab:=Tab{dom=doc,css_text=`main{font-size:10px;width:100px;animation-duration:2s;grid-column:2 / span 2}
+        main.wide{font-size:20px;width:150px;animation-duration:4s;grid-column:3 / span 4}
+        div{width:inherit;font:inherit;grid-column:inherit;animation-duration:inherit;animation-name:fade}
+        @layer a,b;@layer a{div{padding:3px}}@layer b{div{padding:8px;padding-left:revert-layer}}
+        @keyframes fade{from{opacity:0}to{opacity:1}}`}
+    defer { free_layout(tab.layout);free_styles(tab.styles);tab_drop_rules(&tab);js_style_source_clear() }
+    restyle_tab(&tab,400,300)
+    parent,child:=el(doc,"parent"),el(doc,"child")
+    for cls in ([]string{"wide","","wide",""}) {
+        sa(parent,"class",cls)
+        restyle_tab(&tab,400,300)
+        wide:=cls=="wide"
+        c:=tab.styles[child]
+        testing.expect(t,c.width==(wide ? 150 : 100) && c.font_size==(wide ? 20 : 10))
+        testing.expect(t,c.anim.active && c.anim.dur==(wide ? 4 : 2))
+        testing.expect(t,c.grid_col_start==(wide ? 3 : 2) && c.grid_col_span==(wide ? 4 : 2))
+        testing.expect_value(t,c.padding,([4]f32{8,8,8,3}))
+        testing.expect(t,tab.restyle_nodes<len(tab.styles))
+        expect_matches_full(t,&tab)
+        expect_reused_layout_full(t,&tab)
+    }
+}
+
 @(private="file")
 expect_reused_box_tree :: proc(t: ^testing.T, a, b: ^Box) {
     if !testing.expect(t, (a == nil) == (b == nil)) || a == nil do return
