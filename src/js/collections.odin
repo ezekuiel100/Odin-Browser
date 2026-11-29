@@ -478,7 +478,6 @@ coll_put :: proc(c: ^Collection, k, v: Value) {
 }
 
 // Weak keys include objects and symbols that are not in the global registry.
-@(private = "file")
 coll_can_hold_weak :: proc(vm: ^Interp, key: Value) -> bool {
     if !is_primitive(key) do return true
     if sym, ok := key.(^Symbol); ok {
@@ -652,71 +651,7 @@ install_collections :: proc(vm: ^Interp) {
     reg(vm, "WeakMap", weakmap_ctor, .Weak_Map)
     reg(vm, "WeakSet", weakset_ctor, .Weak_Set)
 
-    // WeakRef / FinalizationRegistry — apareceram NOMEADOS no gap-report depois
-    // do M150 (coingecko). Aqui a degradação é CONFORME, não um remendo: a spec
-    // não garante que um alvo seja coletado nem que um callback de finalização
-    // rode. Nós nunca coletamos, então `deref()` sempre devolve o alvo e o
-    // registry nunca chama de volta — comportamento que um browser real também
-    // pode ter. Código que usa isto como cache-de-oportunidade continua correto.
-    env_define(vm.global, "WeakRef", mk_weak_ctor(vm, "WeakRef", weakref_ctor))
-    env_define(vm.global, "FinalizationRegistry", mk_weak_ctor(vm, "FinalizationRegistry", finreg_ctor))
-}
-
-@(private = "file")
-mk_weak_ctor :: proc(vm: ^Interp, name: string, fn: Native_Fn) -> ^Function {
-    f := mk_native(vm, fn)
-    f.name = name
-    f.props = make(map[string]Value)
-    proto := new_object(vm)
-    proto.proto = vm.object_proto
-    proto.props["constructor"] = f
-    mark_non_enumerable(proto, "constructor")
-    f.props["prototype"] = proto
-    f.bound = proto
-    return f
-}
-
-@(private = "file")
-weakref_deref :: proc(vm: ^Interp, this: Value, a: []Value) -> Value {
-    if o, ok := this.(^Object); ok do return o.props["#target"]
-    if o, ok := vm.native_bound.(^Object); ok do return o.props["#target"]
-    return nil
-}
-
-@(private = "file")
-weakref_ctor :: proc(vm: ^Interp, this: Value, a: []Value) -> Value {
-    if !vm.native_new { throw_type_error(vm, "WeakRef constructor requires 'new'"); return nil }
-    target := arg(a, 0)
-    if !coll_can_hold_weak(vm, target) {
-        throw_type_error(vm, "Invalid WeakRef target")
-        return nil
-    }
-    o := new_object(vm)
-    o.props["#target"] = target // referência FORTE: nunca coletamos
-    o.props["deref"] = mk_native(vm, weakref_deref)
-    mark_non_enumerable(o, "deref")
-    if p, ok := vm.native_bound.(^Object); ok do o.proto = p
-    return o
-}
-
-@(private = "file")
-finreg_noop :: proc(vm: ^Interp, this: Value, a: []Value) -> Value { return nil }
-
-@(private = "file")
-finreg_ctor :: proc(vm: ^Interp, this: Value, a: []Value) -> Value {
-    if !vm.native_new { throw_type_error(vm, "FinalizationRegistry constructor requires 'new'"); return nil }
-    if _, callable := arg(a, 0).(^Function); !callable {
-        throw_type_error(vm, "FinalizationRegistry cleanup callback is not callable")
-        return nil
-    }
-    o := new_object(vm)
-    noop := mk_native(vm, finreg_noop)
-    o.props["register"]   = noop
-    o.props["unregister"] = noop
-    o.props["cleanupSome"] = noop
-    for k in ([?]string{"register", "unregister", "cleanupSome"}) do mark_non_enumerable(o, k)
-    if p, ok := vm.native_bound.(^Object); ok do o.proto = p
-    return o
+    install_weak_refs(vm)
 }
 
 // Drop weak entries before sweeping their keys. Rebuild chains without moving slots.

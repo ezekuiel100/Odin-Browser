@@ -2,6 +2,7 @@ package js
 
 import "core:strings"
 import "core:strconv"
+import "core:fmt"
 
 // Calls and suspension points need a continuation. Call-free subtrees still
 // use eval; calls between ordinary JS functions share this trampoline.
@@ -58,7 +59,8 @@ exec_needs_frame :: proc(vm: ^Interp, n: ^Node) -> bool {
     result := false
     #partial switch n.kind {
     case .Func: // Its body belongs to another invocation.
-    case .Await, .Yield, .ImportDecl, .Call, .New, .Tagged: result = true
+    case .Await, .Yield, .ImportDecl, .Call, .New, .Tagged,
+         .While, .DoWhile, .For, .ForOf: result = true // loops expose GC safepoints
     case .Class:
         result = exec_needs_frame(vm, n.callee)
         for m in n.body do result = exec_needs_frame(vm, m.left) || result
@@ -126,8 +128,14 @@ exec_inject :: proc(vm: ^Interp, g: ^Generator) -> Value {
 // One trampoline drives the continuation until it suspends or finishes. Pushing
 // children can grow frames; never keep an element pointer across exec_push.
 exec_run :: proc(vm: ^Interp, g: ^Generator) {
+    boundary := gc_boundary(vm)
+    vm.exec_run_depth += 1
+    defer vm.exec_run_depth -= 1
     g.suspended = false
     for len(g.frames) > 0 && !g.suspended {
+        if gc_due(vm) {
+            gc_collect(vm, active = g, boundary = boundary)
+        }
         f := &g.frames[len(g.frames)-1]
         if f.mode == .Call { exec_call_frame(vm, g, f); continue }
         n, env := f.node, f.env
@@ -661,7 +669,7 @@ exec_call :: proc(vm: ^Interp, g: ^Generator, f: ^Exec_Frame) {
             return
         } else if callable do value = construct_object(vm, fn, f.items[:])
         else if p, ok := f.values[1].(^Object); ok && p.px_handler != nil { value = proxy_construct(vm, p, f.items[:]) }
-        else { throw_type_error(vm, "Value is not a constructor") }
+        else { throw_type_error(vm, fmt.tprintf("%s is not a constructor", describe_callee(c))) }
     } else if callable {
         if c.kind == .Ident && c.name == "eval" && fn == vm.eval_fn && n.kind == .Call {
             value = do_eval(vm, arg(f.items[:], 0), env, n.strict)
@@ -674,7 +682,7 @@ exec_call :: proc(vm: ^Interp, g: ^Generator, f: ^Exec_Frame) {
             }
             value = call_function(vm, fn, f.values[0], f.items[:])
         }
-    } else { throw_type_error(vm, "Value is not a function") }
+    } else { throw_type_error(vm, fmt.tprintf("%s is not a function", describe_callee(c))) }
     vm.opt_short = false
     exec_pop(g, value)
 }
@@ -805,7 +813,7 @@ exec_reference :: proc(vm: ^Interp, g: ^Generator, f: ^Exec_Frame) {
     } else if f.state == 1 {
         f.ref.obj = g.result
         if n.kind == .Index { f.state = 2; exec_push(g, n.right, f.env); return }
-    } else { f.ref.key = key_string(vm, g.result) }
+    } else { f.ref.key = g.result } // ToPropertyKey belongs to PutValue, after GetV/default
     g.reference = f.ref
     exec_pop(g, nil)
 }

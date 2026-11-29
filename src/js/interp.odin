@@ -61,6 +61,7 @@ Object :: struct {
     gen:    ^Generator, // != nil se este objeto é uma INSTÂNCIA de generator (generator.odin)
     promise: ^Promise_Data, // private Promise slots; absent on ordinary objects
     coll_iter: ^Coll_Iterator, // private state for live Map/Set iterators
+    weak: ^Weak_Data, // private WeakRef / FinalizationRegistry slots
     px_revoked: bool,
     px_self: Value,
     px_target:  Value,   // Proxy: o alvo envolvido (nil se não é proxy — ver px_handler)
@@ -396,6 +397,15 @@ Interp :: struct {
     sync_call_pool: ^Exec_Call,
     sync_call_pool_count: int,
     gc_threshold: int, // adaptive host-safepoint collection threshold
+    gc_runs: u64,
+    gc_string_bytes, gc_string_threshold: int,
+    gc_host_pending: bool, // conservative safepoints require a full host pass
+    exec_run_depth: int, // collection is allowed only between trampoline steps
+    weakref_proto, finreg_proto: ^Object,
+    kept_alive: [dynamic]Value, // WeakRef targets kept until the job checkpoint
+    kept_alive_set: map[rawptr]bool,
+    finalization_queue: [dynamic]^Object, // cleanup tasks, never executed by the GC
+    host_strings: [dynamic]string, // borrowed navigation URLs promised until VM destruction
     global:         ^Env,
     all_envs:       [dynamic]^Env,
     env_pool:       [dynamic]^Env, // escopos de chamada devolvidos por recycle_envs,
@@ -765,7 +775,7 @@ vm_begin_host_turn :: proc(vm: ^Interp, budget_ms: f64) {
 vm_end_host_turn :: proc(vm: ^Interp) {
     if vm != nil {
         vm.host_turn_budget_ms = 0
-        if gc_heap_count(vm) >= max(4096, vm.gc_threshold) do vm_collect(vm)
+        if vm.gc_host_pending || gc_due(vm) do vm_collect(vm)
     }
 }
 
@@ -1269,6 +1279,10 @@ vm_destroy :: proc(vm: ^Interp) {
     cleanup_generators(vm)
     delete(vm.exec_suspend_cache)
     delete(vm.sync_frames)
+    delete(vm.kept_alive)
+    delete(vm.kept_alive_set)
+    delete(vm.finalization_queue)
+    delete(vm.host_strings)
     for vm.sync_call_pool != nil {
         c := vm.sync_call_pool
         vm.sync_call_pool = c.next
@@ -1328,6 +1342,7 @@ vm_destroy :: proc(vm: ^Interp) {
     for o in vm.all_objects {
         coll_iterator_destroy(o)
         promise_destroy(o)
+        weak_destroy(o)
         delete(o.props)
         delete(o.korder)
         if o.getters != nil do delete(o.getters)
@@ -1351,7 +1366,7 @@ vm_destroy :: proc(vm: ^Interp) {
     delete(vm.all_regexes)
     for c in vm.all_collections { delete(c.entries); delete(c.index); free(c) }
     delete(vm.all_collections)
-    for s in vm.all_symbols { delete(s.desc); free(s) }
+    for s in vm.all_symbols do free(s)
     delete(vm.all_symbols)
     for b in vm.all_bigints { bigint_destroy(b) }
     delete(vm.all_bigints)
@@ -1405,6 +1420,7 @@ vm_pump_timers :: proc(vm: ^Interp, dt_ms: f64) -> bool {
     vm.clock_ms += dt_ms
     if vm_host_turn_expired(vm) do return false
     fired := false
+    if len(vm.finalization_queue) > 0 { weak_run_cleanup_tasks(vm); fired = true }
     // Resume microtasks/observers left pending when the preceding UI turn ended.
     if len(vm.reaction_queue) > 0 || mo_has_records(vm) {
         fired = true
@@ -2117,7 +2133,7 @@ key_string :: proc(vm: ^Interp, v: Value) -> string {
     to_text(&sb, v)
     s := strings.clone(strings.to_string(sb))
     strings.builder_destroy(&sb)
-    append(&vm.owned_strings, s)
+    gc_track_string(vm, s)
     return s
 }
 
@@ -5139,7 +5155,6 @@ eval_super_member :: proc(vm: ^Interp, name: string, env: ^Env) -> Value {
 // TypeError ("X is not a function/constructor"). Reconstrói a cadeia de acesso
 // (obj.prop, obj.prop[k], obj[k]) para que APIs faltantes se identifiquem pelo
 // nome — antes o `.Index` e expressões caíam num genérico "expressão" (M60).
-@(private = "file")
 describe_callee :: proc(n: ^Node) -> string {
     if n == nil do return "(intermediate value)"
     #partial switch n.kind {
@@ -6034,16 +6049,16 @@ vm_eval_source_global :: proc(vm: ^Interp, src: string) -> Value {
 // `strict`: eval DIRETO feito de código strict (herda a strictness, spec 19.2.1.1).
 vm_eval_source_in :: proc(vm: ^Interp, src: string, env: ^Env, strict := false) -> Value {
     owned := strings.clone(src)
-    append(&vm.owned_sources, owned)
+    gc_track_string(vm, owned, source = true)
     toks, tok_strings, _, lerr := tokenize(owned)
     defer delete(toks)
-    for s in tok_strings do append(&vm.owned_strings, s)
+    for s in tok_strings do gc_track_string(vm, s)
     delete(tok_strings)
     p := Parser{ toks = toks[:], src_url = vm.base_url, src = owned, is_eval = true }
     p.ctx.strict = strict
     prog := parse_program(&p)
     append(&vm.all_asts, prog)
-    for s in p.owned_strings do append(&vm.owned_strings, s)
+    for s in p.owned_strings do gc_track_string(vm, s)
     delete(p.owned_strings)
     // erro de sintaxe: eval/Function() LANÇA SyntaxError e não executa nada (antes
     // rodava o que o parser tolerante conseguiu montar). Não entra em syntax_errors:
@@ -6088,13 +6103,13 @@ vm_exec :: proc(vm: ^Interp, src: string, env: ^Env = nil, url := "") -> Value {
         defer g_prof.ms_total += time.duration_milliseconds(time.tick_since(t_ini))
     }
     owned := strings.clone(src)
-    append(&vm.owned_sources, owned)
+    gc_track_string(vm, owned, source = true)
 
     toks, tok_strings, bad_chars, lerr := tokenize(owned, vm.current_module != nil)
     defer delete(toks)
     // strings decodificadas de escapes: a AST as referencia, então o vm assume
     // a posse (liberadas junto com owned_strings no vm_destroy)
-    for s in tok_strings do append(&vm.owned_strings, s)
+    for s in tok_strings do gc_track_string(vm, s)
     delete(tok_strings)
     // URL do que está sendo parseado: os nós de import()/import.meta guardam este
     // referrer, em vez de perguntar quem está correndo na HORA da chamada (M137).
@@ -6105,7 +6120,7 @@ vm_exec :: proc(vm: ^Interp, src: string, env: ^Env = nil, url := "") -> Value {
     append(&vm.all_asts, prog)
     // chaves numéricas canônicas alocadas pelo parser: a AST as referencia, o vm
     // assume a posse (liberadas com owned_strings no vm_destroy). Igual a tok_strings.
-    for s in p.owned_strings do append(&vm.owned_strings, s)
+    for s in p.owned_strings do gc_track_string(vm, s)
     delete(p.owned_strings)
 
     // recuperações silenciosas (lexer + parser) — acumuladas no vm p/ o modo
@@ -6154,7 +6169,12 @@ vm_exec :: proc(vm: ^Interp, src: string, env: ^Env = nil, url := "") -> Value {
     }
     // Ordinary modules stay on the host thread, preserving synchronous host
     // hooks which keep their layout context in thread locals.
-    result := completion_value(eval(vm, prog, run_env)) // conclusão vazia → undefined
+    // Even call-free top-level loops need safepoints for long allocation bursts.
+    execution := Generator{vm = vm, program = prog, program_env = run_env}
+    exec_push(&execution, prog, run_env)
+    exec_run(vm, &execution)
+    result := completion_value(execution.result)
+    exec_dispose(&execution)
     if m != nil {
         if vm.throwing {
             m.state = .Failed
@@ -6186,8 +6206,8 @@ report_syntax_error :: proc(vm: ^Interp, src, msg: string, off: int, p: ^Parser)
         lo := max(0, off - 40)
         hi := min(len(src), off + 40)
         snippet := fmt.tprintf("%d:%d: %s", line, col, src[lo:hi])
-        sn := strings.clone(snippet); append(&vm.owned_strings, sn)
-        mc := strings.clone(msg); append(&vm.owned_strings, mc)
+        sn := strings.clone(snippet); gc_track_string(vm, sn)
+        mc := strings.clone(msg); gc_track_string(vm, mc)
         vm.parse_notes[idx] = Parse_Recovery{pos = off, kind = .EOF, text = sn, what = mc}
     }
     vm.syntax_errors += 1

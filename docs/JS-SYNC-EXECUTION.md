@@ -104,7 +104,9 @@ coerções e proxies ainda podem usar/reentrar pela pilha nativa. As guardas de
 stack e a reserva do build continuam necessárias. O teto lógico de 10.000
 chamadas permanece para limitar recursão infinita no heap.
 
-O GC continua coletando nos pontos seguros do host. Ter frames explícitos para
-chamadas não torna temporários dos built-ins rastreáveis nem habilita coleta no
-meio de uma tarefa síncrona. As regras de microtasks e suspensão permanecem as
-de [JS-CONTINUATIONS.md](JS-CONTINUATIONS.md).
+A extensão de 29/11 permite coleta entre passos do executor, inclusive durante
+loops síncronos. Valores nativos anteriores à entrada do executor são mantidos
+conservadoramente até seu retorno; os novos temporários dos frames podem ser
+coletados. Strings, símbolos, ASTs e fontes inalcançáveis também são liberados.
+Detalhes e custos medidos: [JS-MEMORY.md](JS-MEMORY.md). As regras de microtasks
+e suspensão permanecem as de [JS-CONTINUATIONS.md](JS-CONTINUATIONS.md).

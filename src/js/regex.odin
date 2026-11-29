@@ -1787,6 +1787,6 @@ to_string_value :: proc(vm: ^Interp, v: Value) -> string {
     to_text(&sb, v)
     c := strings.clone(strings.to_string(sb))
     strings.builder_destroy(&sb)
-    append(&vm.owned_strings, c) // posse -> vm
+    gc_track_string(vm, c) // posse -> vm
     return c
 }

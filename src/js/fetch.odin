@@ -104,7 +104,7 @@ vm_pump_fetches :: proc(vm: ^Interp) -> bool {
             r.props["type"] = own_str(vm, "basic")
             r.props["url"] = own_str(vm, req.url)
             r.props["headers"] = make_response_headers(vm, req.ctype)
-            append(&vm.owned_strings, req.resp.body) // transfere a posse do corpo
+            gc_track_string(vm, req.resp.body) // transfere a posse do corpo
             r.props["_body"] = req.resp.body
             r.props["text"] = vm.resp_text_fn
             r.props["json"] = vm.resp_json_fn
@@ -115,7 +115,7 @@ vm_pump_fetches :: proc(vm: ^Interp) -> bool {
             e := new_object(vm)
             e.props["name"] = "TypeError"
             if req.resp.err != "" {
-                append(&vm.owned_strings, req.resp.err) // posse -> vm
+                gc_track_string(vm, req.resp.err) // posse -> vm
                 e.props["message"] = req.resp.err
                 req.resp.err = ""
             } else {

@@ -111,6 +111,8 @@ Na entrega de 24/11 a execução síncrona ainda era recursiva. A extensão de
 25/11 em `sync_execution.odin` passa chamadas entre funções JS para o mesmo
 trampoline, incluindo retornos, exceções, parâmetros padrão e `call`/`apply`/`bind`.
 Subárvores sem chamadas e reentradas por código nativo ainda usam o avaliador
-existente. A reserva de stack e suas guardas continuam necessárias. O GC mantém
-seus pontos seguros no host; isso não é uma VM de bytecode nem um JIT.
+existente. A reserva de stack e suas guardas continuam necessárias. A extensão
+de 29/11 acrescenta coleta entre passos do executor e rastreamento de strings,
+símbolos, ASTs e fontes; ver [JS-MEMORY.md](JS-MEMORY.md). O executor continua
+percorrendo a AST.
 Detalhes e medição da extensão: [JS-SYNC-EXECUTION.md](JS-SYNC-EXECUTION.md).

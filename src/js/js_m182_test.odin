@@ -27,11 +27,13 @@ m182_teto_de_tempo_configuravel :: proc(t: ^testing.T) {
     // valor explícito: todo vm criado DEPOIS herda
     set_time_budget_ms(60_000)
     vm1 := vm_create()
+    defer vm_free(vm1)
     testing.expect_value(t, vm1.time_budget_ms, 60_000.0)
 
     // 0 = watchdog DESLIGADO (o guarda em vm_step testa `> 0`)
     set_time_budget_ms(0)
     vm2 := vm_create()
+    defer vm_free(vm2)
     testing.expect_value(t, vm2.time_budget_ms, 0.0)
 
     // negativo é entrada inválida → volta ao default, não vira "desligado"

@@ -161,7 +161,7 @@ m150_prop_de_window_resolve_nua :: proc(t: ^testing.T) {
     // `addEventListener(...)` nu achar `window.addEventListener`. Se o M150 tivesse
     // sido escrito só como "não achou → lança", teria matado este caminho.
     vm := vm_create()
-    defer vm_destroy(vm)
+    defer vm_free(vm)
     w := new_object(vm)
     w.props["minhaCoisaGlobal"] = "achei"
     vm.global.vars["window"] = w

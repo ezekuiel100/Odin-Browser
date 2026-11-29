@@ -106,6 +106,7 @@ drain_reaction_queue :: proc(vm: ^Interp) {
 // durante um callback.
 promise_checkpoint :: proc(vm: ^Interp) {
     if vm == nil || vm.draining do return
+    defer { clear(&vm.kept_alive); clear(&vm.kept_alive_set) } // ClearKeptObjects
     saved_throwing, saved_thrown := vm.throwing, vm.thrown
     vm.throwing = false
     vm.thrown = nil

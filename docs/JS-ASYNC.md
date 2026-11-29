@@ -61,8 +61,9 @@ de avaliar o lado direito ou escrever no binding.
   Isso não equivale a implementar todas as regras de sintaxe e ligação
   de módulos do ECMAScript, como resolução de ambiguidades de `export *`.
 - Corrotinas pendentes consomem memória para seus frames e valores vivos.
-  O coletor pode executar nos pontos seguros do host mesmo com essas
-  corrotinas suspensas, e descarta as inalcançáveis sem executar JavaScript.
+  O coletor pode executar nos pontos seguros do host e entre passos do executor,
+  mesmo com corrotinas suspensas, e descarta as inalcançáveis sem executar
+  JavaScript. Posse de strings, fontes e referências fracas: [JS-MEMORY.md](JS-MEMORY.md).
 - Chamadas síncronas entre funções JS também usam os frames explícitos, incluindo
   parâmetros padrão, `call`/`apply` e funções ligadas por `bind`. Subárvores sem
   chamadas continuam no avaliador existente; reentradas por nativas ainda podem

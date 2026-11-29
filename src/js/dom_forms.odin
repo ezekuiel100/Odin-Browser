@@ -43,6 +43,7 @@ import net "../net"
 vm_take_nav_request :: proc(vm: ^Interp) -> (url: string, replace: bool, ok: bool) {
     if vm == nil || vm.nav_request == "" do return "", false, false
     url, replace = vm.nav_request, vm.nav_replace
+    append(&vm.host_strings, url)
     vm.nav_request, vm.nav_replace = "", false
     return url, replace, true
 }

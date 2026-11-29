@@ -14,7 +14,7 @@ document_parent_node_liveview :: proc(t: ^testing.T) {
     dom.append_child(root, html)
     dom.append_child(root, dom.make_node(.Comment))
     vm := vm_create_with_dom(root)
-    defer vm_destroy(vm)
+    defer vm_free(vm)
     vm_run(vm, `
         function isPhxView(el) {
             return el.getAttribute && el.getAttribute("data-phx-session") !== null;

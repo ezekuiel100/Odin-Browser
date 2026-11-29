@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "baseline": "sync-20261125.json.gz",
+  "suiteRevision": "2a1ade303f72d3de80565c921d685222405c32ce",
+  "suiteManifestSha256": "6e20cdce7ed5ebb46a3d44c51d1100cdc1ec78fa32ab90f074788faed47d623c",
+  "selection": {
+    "areas": [
+      "language",
+      "built-ins",
+      "annexB"
+    ],
+    "perDirectory": 10,
+    "order": "sha256(path)",
+    "featureExclusions": []
+  },
+  "files": 10848,
+  "variants": 21056,
+  "timeoutSeconds": 5.0,
+  "jobs": 4,
+  "unitTests": 2360,
+  "newRegressionTests": 18,
+  "strictMemoryChecks": true,
+  "full": {
+    "file": "memory-20261129.json.gz",
+    "browserSha256": "1c85f39d255db18a7f7939f593f4ccfca0a0fef3d409436a14ff291ca13ff547",
+    "counts": {
+      "PASS": 12297,
+      "FAIL": 8379,
+      "ERROR": 40,
+      "SKIP": 340
+    },
+    "transitions": {
+      "FAIL->PASS": 53,
+      "ERROR->PASS": 2
+    }
+  },
+  "knownUnstableTransitions": [
+    {
+      "name": "built-ins/TypedArray/prototype/copyWithin/coerced-values-start-detached.js",
+      "variant": "normal",
+      "before": "ERROR",
+      "after": "PASS"
+    },
+    {
+      "name": "built-ins/TypedArray/prototype/copyWithin/coerced-values-start-detached.js",
+      "variant": "strict",
+      "before": "ERROR",
+      "after": "PASS"
+    }
+  ],
+  "note": "The two copyWithin detach ERROR->PASS transitions are previously unstable cases; no claim of a fix. Full-suite measurement precedes the last subclass receiver fix. Focused measurements on the delivery build have identical verdicts for all 114 WeakRef/FinalizationRegistry variants; the subclass regression passes separately.",
+  "focused": {
+    "weakref": {
+      "file": "memory-weakref-20261129.json.gz",
+      "browserSha256": "4c48ac6ad1546f4f41d83d266b0006e51933f9c509cd380dee5ec07dd327464c",
+      "counts": {
+        "PASS": 42,
+        "FAIL": 2,
+        "ERROR": 0,
+        "SKIP": 2
+      }
+    },
+    "finalization": {
+      "file": "memory-finalization-20261129.json.gz",
+      "browserSha256": "4c48ac6ad1546f4f41d83d266b0006e51933f9c509cd380dee5ec07dd327464c",
+      "counts": {
+        "PASS": 64,
+        "FAIL": 2,
+        "ERROR": 0,
+        "SKIP": 2
+      }
+    }
+  },
+  "benchmark": "memory-benchmark-20261129.json",
+  "projectGate": {
+    "uiTests": 1204,
+    "uiFailures": 32,
+    "sameFailingAssertionsWithPreviousJavaScript": true,
+    "reports": "_local/reports/js-memory-project.log; _local/reports/js-memory-ui-control.log"
+  }
+}

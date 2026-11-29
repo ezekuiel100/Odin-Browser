@@ -13,7 +13,7 @@ import "core:strings"
 // sobrevivia — a chave era só a descrição, então dois Symbol("a") colidiam.
 
 Symbol :: struct {
-    desc: string, // descrição (owned); só p/ debug/toString
+    desc: string, // GC-managed description; also counted for memory pressure
     no_desc: bool, // `Symbol()` sem argumento: description é undefined (≠ Symbol(""))
     key:  string, // chave-string ÚNICA sob a qual este símbolo indexa um objeto
                   // (owned pelo vm via owned_strings; "" até o 1º uso como chave).
@@ -31,7 +31,7 @@ Symbol :: struct {
 symbol_key :: proc(vm: ^Interp, sym: ^Symbol) -> string {
     if sym.key != "" do return sym.key
     s := fmt.aprintf("Symbol(%s)@%d", sym.desc, uintptr(rawptr(sym)))
-    append(&vm.owned_strings, s)
+    gc_track_string(vm, s)
     sym.key = s
     if vm.symbol_keys == nil do vm.symbol_keys = make(map[string]^Symbol)
     vm.symbol_keys[s] = sym // mapa reverso, p/ Object.getOwnPropertySymbols
@@ -40,7 +40,7 @@ symbol_key :: proc(vm: ^Interp, sym: ^Symbol) -> string {
 
 new_symbol :: proc(vm: ^Interp, desc: string) -> ^Symbol {
     s := new(Symbol)
-    s.desc = strings.clone(desc)
+    s.desc = own_str_raw(vm, desc)
     append(&vm.all_symbols, s)
     return s
 }

@@ -891,7 +891,7 @@ dispatch_animation_event :: proc(vm: ^Interp, node: ^dom.Node, kind, name: strin
     ev.props["bubbles"] = true
     ev.props["cancelable"] = false
     owned_name := strings.clone(name)
-    append(&vm.owned_strings, owned_name)
+    gc_track_string(vm, owned_name)
     ev.props["animationName"] = owned_name
     ev.props["elapsedTime"] = elapsed
     ev.props["pseudoElement"] = ""
@@ -3934,7 +3934,7 @@ dom_elem_get :: proc(vm: ^Interp, o: ^Object, name: string) -> (Value, bool) {
         dom.text_content(node, &sb)
         s := strings.clone(strings.to_string(sb)) // lido do DOM -> posse do vm
         strings.builder_destroy(&sb)
-        append(&vm.owned_strings, s)
+        gc_track_string(vm, s)
         return s, true
     case "tagName":
         return own_str(vm, element_tag_name(node)), true
@@ -4236,7 +4236,7 @@ option_text :: proc(vm: ^Interp, node: ^dom.Node) -> Value {
     dom.text_content(node, &sb)
     s := strings.clone(strings.to_string(sb)) // lido do DOM -> posse do vm
     strings.builder_destroy(&sb)
-    append(&vm.owned_strings, s)
+    gc_track_string(vm, s)
     return s
 }
 

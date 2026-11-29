@@ -131,12 +131,12 @@ install_fetch_api :: proc(vm: ^Interp) {
 // idiomáticos — recebiam "[object Object]" e davam "Invalid URL".
 web_str :: proc(vm: ^Interp, v: Value) -> string {
     pv := to_primitive(vm, v, false, "string")
-    if vm.throwing do return strings.clone("")
+    if vm.throwing do return ""
     sb: strings.Builder
     strings.builder_init(&sb)
     defer strings.builder_destroy(&sb)
     to_text(&sb, pv)
-    return strings.clone(strings.to_string(sb))
+    return own_str_raw(vm, strings.to_string(sb))
 }
 
 @(private = "file")
@@ -187,7 +187,7 @@ headers_fill :: proc(vm: ^Interp, h: ^Object, init: Value) {
         }
         keys: [dynamic]string; defer delete(keys)
         own_enum_keys(vm, src, &keys)
-        for k in keys do oput(h, strings.to_lower(k, context.temp_allocator), web_str(vm, get_member(vm, src, k)))
+        for k in keys do oput(h, own_str_raw(vm, strings.to_lower(k, context.temp_allocator)), web_str(vm, get_member(vm, src, k)))
     case ^Array:
         for it in src.items {
             if pair, ok := it.(^Array); ok && len(pair.items) >= 2 {
@@ -209,7 +209,7 @@ headers_ctor :: proc(vm: ^Interp, this: Value, args: []Value) -> Value {
 
 @(private = "file")
 lc :: proc(vm: ^Interp, v: Value) -> string {
-    return strings.to_lower(web_str(vm, v), context.temp_allocator)
+    return own_str_raw(vm, strings.to_lower(web_str(vm, v), context.temp_allocator))
 }
 
 @(private = "file")

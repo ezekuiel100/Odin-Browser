@@ -1,12 +1,13 @@
 package js
 
-// Stop-the-world collection at host safepoints only. Native temporaries are not
-// traced, but suspended executions expose all their roots through heap frames.
-// Strings, source/AST storage and symbols stay VM-owned.
-GC_Ref :: union {^Object, ^Array, ^Function, ^Env, ^Array_Buffer, ^Collection, ^Regex, ^BigInt, ^Symbol, ^Module, ^Generator}
+// Stop-the-world tracing at host boundaries and trampoline safepoints. Native
+// reentry is conservative: allocations predating that trampoline remain roots.
+GC_Ref :: union {^Object, ^Array, ^Function, ^Env, ^Array_Buffer, ^Collection, ^Regex, ^BigInt, ^Symbol, ^Module, ^Generator, ^Node, ^Script_Src}
 GC_State :: struct {
+    vm: ^Interp,
     seen: map[rawptr]bool,
     work: [dynamic]GC_Ref,
+    strings: [dynamic]GC_String,
 }
 gc_push :: proc(g: ^GC_State, x: $T) {
     when T == Value {
@@ -18,8 +19,11 @@ gc_push :: proc(g: ^GC_State, x: $T) {
         case ^Regex: gc_push(g, v)
         case ^BigInt: gc_push(g, v)
         case ^Symbol: gc_push(g, v)
-        case f64, bool, string, JS_Null:
+        case string: gc_string(g, v)
+        case f64, bool, JS_Null:
         }
+    } else when T == string {
+        gc_string(g, x)
     } else {
         if x == nil || g.seen[rawptr(x)] do return
         g.seen[rawptr(x)] = true
@@ -46,14 +50,23 @@ gc_drain :: proc(gp: ^GC_State) {
         ref := pop(&g.work)
         switch x in ref {
         case ^Object:
-            for _, v in x.props {
+            for k, v in x.props {
+                gc_key(&g, k)
                 gc_push(&g, v)
             }
-            for _, v in x.getters {
+            for k, v in x.getters {
+                gc_key(&g, k)
                 gc_push(&g, v)
             }
-            for _, v in x.setters {
+            for k, v in x.setters {
+                gc_key(&g, k)
                 gc_push(&g, v)
+            }
+            for k in x.attrs do gc_key(&g, k)
+            for k in x.korder do gc_key(&g, k)
+            if x.weak != nil && x.weak.registry {
+                gc_push(&g, x.weak.callback)
+                for cell in x.weak.cells do gc_push(&g, cell.held)
             }
             gc_push(&g, x.proto)
             gc_push(&g, x.proto_x)
@@ -79,27 +92,44 @@ gc_drain :: proc(gp: ^GC_State) {
             for v in x.items {
                 gc_push(&g, v)
             }
-            for _, v in x.props {
+            for k, v in x.props {
+                gc_key(&g, k)
                 gc_push(&g, v)
             }
+            for k in x.korder do gc_key(&g, k)
             if x.args != nil { // objeto `arguments`: segura o callee e o escopo mapeado
                 gc_push(&g, x.args.callee)
                 gc_push(&g, x.args.env)
             }
         case ^Function:
+            gc_push(&g, x.name)
+            gc_push(&g, x.rest_param)
+            for s in x.params do gc_push(&g, s)
+            for s in x.class_keys do gc_key(&g, s)
+            gc_push(&g, x.body)
+            gc_push(&g, x.class_node)
+            gc_push(&g, x.rest_pat)
+            for n in x.param_pats do gc_push(&g, n)
+            for n in x.param_defaults do gc_push(&g, n)
+            gc_push(&g, x.script)
             gc_push(&g, x.closure)
             gc_push(&g, x.bound)
-            for _, v in x.props {
+            for k, v in x.props {
+                gc_key(&g, k)
                 gc_push(&g, v)
             }
+            for k in x.attrs do gc_key(&g, k)
+            for k in x.korder do gc_key(&g, k)
             gc_push(&g, x.super_ctor)
             gc_push(&g, x.home_super)
             gc_push(&g, x.home_obj)
             gc_push(&g, x.home_static)
-            for _, v in x.getters {
+            for k, v in x.getters {
+                gc_key(&g, k)
                 gc_push(&g, v)
             }
-            for _, v in x.setters {
+            for k, v in x.setters {
+                gc_key(&g, k)
                 gc_push(&g, v)
             }
             gc_push(&g, x.proxy)
@@ -109,14 +139,19 @@ gc_drain :: proc(gp: ^GC_State) {
                 gc_push(&g, v)
             }
         case ^Env:
-            for _, v in x.vars {
+            for k, v in x.vars {
+                gc_push(&g, k)
                 gc_push(&g, v)
             }
             gc_push(&g, x.parent)
-            for _, v in x.aliases {
+            for k, v in x.aliases {
+                gc_push(&g, k)
+                gc_push(&g, v.local)
                 gc_push(&g, v.src)
             }
             gc_push(&g, x.mapped_args)
+            for k in x.consts do gc_push(&g, k)
+            for k in x.uninitialized do gc_push(&g, k)
         case ^Array_Buffer:
         case ^Collection:
             gc_push(&g, x.own)
@@ -128,15 +163,23 @@ gc_drain :: proc(gp: ^GC_State) {
             }
         case ^Regex:
             gc_push(&g, x.own)
+            gc_push(&g, x.source)
+            gc_push(&g, x.flags)
         case ^BigInt:
         case ^Symbol:
+            gc_push(&g, x.key)
+            gc_push(&g, x.desc)
         case ^Module:
+            gc_push(&g, x.program)
+            for d in x.deferred { gc_push(&g, d.local); gc_push(&g, d.exported) }
             gc_push(&g, x.ns)
             gc_push(&g, x.env)
             gc_push(&g, x.evaluation)
             gc_push(&g, x.error)
             gc_push(&g, x.parent)
         case ^Generator:
+            gc_push(&g, x.program)
+            gc_push(&g, x.script)
             gc_push(&g, x.program_env)
             gc_push(&g, x.module)
             gc_push(&g, x.program_result)
@@ -156,7 +199,21 @@ gc_drain :: proc(gp: ^GC_State) {
             gc_push(&g, x.result)
             gc_push(&g, x.reference.obj)
             gc_push(&g, x.reference.key)
+            gc_push(&g, x.reference.node)
             for f in x.frames {
+                gc_push(&g, f.node)
+                gc_push(&g, f.label)
+                gc_key(&g, f.key)
+                for k in f.keys do gc_key(&g, k)
+                gc_push(&g, f.signal.break_label)
+                gc_push(&g, f.signal.continue_label)
+                if f.call != nil {
+                    gc_push(&g, f.call.stack.fn)
+                    gc_push(&g, f.call.stack.call_script)
+                    gc_push(&g, f.call.this)
+                    gc_push(&g, f.call.new_target)
+                    for v in f.call.args do gc_push(&g, v)
+                }
                 gc_push(&g, f.env)
                 gc_push(&g, f.scope)
                 for v in f.values do gc_push(&g, v)
@@ -165,10 +222,22 @@ gc_drain :: proc(gp: ^GC_State) {
                 gc_push(&g, f.signal.returned)
                 gc_push(&g, f.ref.obj)
                 gc_push(&g, f.ref.key)
+                gc_push(&g, f.ref.node)
                 gc_push(&g, f.ident.wobj)
                 gc_push(&g, f.ident.holder)
                 gc_push(&g, f.ident.root)
             }
+        case ^Node:
+            gc_push(&g, x.str)
+            gc_push(&g, x.name)
+            gc_push(&g, x.rest_param)
+            for s in x.params do gc_push(&g, s)
+            for child in gc_node_children(x) do gc_push(&g, child)
+            for child in x.body do gc_push(&g, child)
+            for child in x.param_pats do gc_push(&g, child)
+            for child in x.param_defaults do gc_push(&g, child)
+        case ^Script_Src:
+            gc_push(&g, x.src)
         }
     }
     gp^ = g
@@ -178,16 +247,44 @@ gc_drain :: proc(gp: ^GC_State) {
 // Returns false when execution is active and no collection was attempted.
 vm_collect :: proc(vm: ^Interp, roots: []Value = nil) -> bool {
     if vm == nil || vm.call_depth != 0 || vm.pump_depth != 0 ||
-       vm.mo_task_depth != 0 || vm.draining || vm.current_gen != nil { return false }
-    g: GC_State
+       vm.mo_task_depth != 0 || vm.draining || vm.current_gen != nil || vm.exec_run_depth != 0 { return false }
+    return gc_collect(vm, roots)
+}
+
+gc_collect :: proc(vm: ^Interp, roots: []Value = nil, active: ^Generator = nil, boundary: GC_Boundary = {}) -> bool {
+    g := GC_State{vm = vm}
     g.seen = make(map[rawptr]bool)
     defer delete(g.seen)
     defer delete(g.work)
+    defer delete(g.strings)
+    gc_strings_init(&g)
+    if active != nil { gc_boundary_roots(&g, boundary); gc_push(&g, active); env_escaped(vm) }
+    for v in vm.kept_alive do gc_push(&g, v)
+    for v in vm.finalization_queue do gc_push(&g, v)
+    for s in vm.host_strings do gc_push(&g, s)
+    for k, v in vm.module_stubs { gc_push(&g, k); gc_push(&g, v) }
+    gc_push(&g, vm.weakref_proto)
+    gc_push(&g, vm.finreg_proto)
+    gc_push(&g, vm.error_ctor)
+    gc_push(&g, vm.string_proto)
+    gc_push(&g, vm.number_proto)
+    gc_push(&g, vm.boolean_proto)
+    gc_push(&g, vm.cur_script)
+    gc_push(&g, vm.nav_request)
+    gc_push(&g, vm.break_label)
+    gc_push(&g, vm.continue_label)
+    gc_push(&g, vm.pending_label)
+    for note in vm.parse_notes { gc_push(&g, note.text); gc_push(&g, note.what) }
+    for frame := vm.frame; frame != nil; frame = frame.parent {
+        gc_push(&g, frame.fn); gc_push(&g, frame.call_script)
+    }
     for v in roots do gc_push(&g, v)
-    for _, c in vm.canvases do gc_push(&g, c.obj)
+    for _, c in vm.canvases {
+        gc_push(&g, c.obj)
+        for cmd in c.cmds do gc_push(&g, cmd.text)
+    }
     // Native side tables retain their wrapper identities until VM destruction.
     for key in vm.dom_colls do gc_push(&g, cast(^Object)key)
-    for sym in vm.all_symbols do gc_push(&g, sym)
     gc_push(&g, vm.global)
     for v in vm.ta_protos {
         gc_push(&g, v)
@@ -202,14 +299,17 @@ vm_collect :: proc(vm: ^Interp, roots: []Value = nil) -> bool {
     for _, v in vm.symbol_registry {
         gc_push(&g, v)
     }
-    for _, v in vm.symbol_keys {
-        gc_push(&g, v)
-    }
+    // Intrinsics keep their well-known Symbols even when globals are replaced.
+    for key in ([]string{vm.sym_species_key, vm.sym_concat_spreadable_key, vm.sym_replace_key,
+        vm.sym_match_key, vm.sym_match_all_key, vm.sym_search_key, vm.sym_split_key,
+        vm.sym_iterator_key, vm.sym_async_iterator_key, vm.sym_toprimitive_key,
+        vm.sym_has_instance_key, vm.sym_tostring_tag_key, vm.sym_unscopables_key}) { gc_key(&g, key) }
     for _, v in vm.custom_elements {
         gc_push(&g, v)
     }
     for _, v in vm.listeners {
         for listener in v {
+            gc_push(&g, listener.type)
             gc_push(&g, listener.fn)
         }
     }
@@ -365,6 +465,8 @@ vm_collect :: proc(vm: ^Interp, roots: []Value = nil) -> bool {
         if !g.seen[rawptr(c)] || (c.kind != .Weak_Map && c.kind != .Weak_Set) do continue
         gc_prune_weak(c, &g)
     }
+    weak_sweep(vm, &g)
+    gc_sweep_programs(&g)
     live_generators := 0
     for gen in vm.all_generators {
         if g.seen[rawptr(gen)] {
@@ -408,6 +510,7 @@ vm_collect :: proc(vm: ^Interp, roots: []Value = nil) -> bool {
 
         coll_iterator_destroy(o)
         promise_destroy(o)
+        weak_destroy(o)
         delete(o.props)
         delete(o.korder)
         if o.getters != nil do delete(o.getters)
@@ -448,10 +551,21 @@ vm_collect :: proc(vm: ^Interp, roots: []Value = nil) -> bool {
         if g.seen[rawptr(x)] { vm.all_collections[n_all_collections] = x; n_all_collections += 1 } else { delete(x.entries); delete(x.index); free(x) }
     }
     resize(&vm.all_collections, n_all_collections)
+    n_symbols := 0
+    for sym in vm.all_symbols {
+        if g.seen[rawptr(sym)] { vm.all_symbols[n_symbols] = sym; n_symbols += 1; continue }
+        if sym.key != "" do delete_key(&vm.symbol_keys, sym.key)
+        free(sym)
+    }
+    resize(&vm.all_symbols, n_symbols)
+    gc_sweep_strings(&g)
+    vm.gc_runs += 1
+    vm.gc_host_pending = active != nil
     vm.gc_threshold = max(4096, 2 * gc_heap_count(vm))
+    vm.gc_string_threshold = max(GC_STRING_MIN_BYTES, 2 * vm.gc_string_bytes)
     return true
 }
 gc_heap_count :: proc(vm: ^Interp) -> int {
-    return len(vm.all_objects) + len(vm.all_arrays) + len(vm.all_funcs) + len(vm.all_envs) + len(vm.all_collections) + len(vm.all_buffers) + len(vm.all_regexes) + len(vm.all_bigints)
+    return len(vm.all_objects) + len(vm.all_arrays) + len(vm.all_funcs) + len(vm.all_envs) + len(vm.all_collections) + len(vm.all_buffers) + len(vm.all_regexes) + len(vm.all_bigints) + len(vm.all_symbols) + len(vm.owned_strings) + len(vm.all_asts)
 }
 

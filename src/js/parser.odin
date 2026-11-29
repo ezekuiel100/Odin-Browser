@@ -2136,6 +2136,7 @@ parse_for :: proc(p: ^Parser) -> ^Node {
         p.no_in = false
         d.aux = is_var
         d.is_const = is_const
+        n.left = d // retain the partial declarator on an early syntax error
         if is_of, ok := of_or_in(p); ok {
             if d.right != nil {
                 // Annex B: `for (var x = 1 in o)` só em sloppy, var e nome simples
@@ -2189,6 +2190,7 @@ parse_for :: proc(p: ^Parser) -> ^Node {
         starts_let := peek(p).kind == .Ident && peek(p).text == "let"
         p.no_in = true
         expr := parse_sequence(p) // for(i=0, j=n; ...) — init pode ter vírgula
+        n.left = expr // retain partial expressions on rejected for-of headers
         p.no_in = false
         if is_of, ok := of_or_in(p); ok {
             if is_of && starts_async && expr.kind == .Ident && !is_await {

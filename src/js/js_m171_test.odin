@@ -24,8 +24,8 @@ m171_dom :: proc(sel_attrs: map[string]string = nil, selected_idx := -1) -> ^dom
     sel := dom.make_node(.Element)
     sel.tag = strings.clone("select")
     sel.attrs = make(map[string]string)
-    sel.attrs[strings.clone("id")] = strings.clone("s")
-    for k, v in sel_attrs do sel.attrs[strings.clone(k)] = strings.clone(v)
+    dom.set_attr(sel, strings.clone("id"), strings.clone("s"))
+    for k, v in sel_attrs do dom.set_attr(sel, strings.clone(k), strings.clone(v))
 
     vals := [3]string{"", "fin", "ret"}
     labels := [3]string{"Todos", "Finance", "Retail"}
@@ -33,8 +33,8 @@ m171_dom :: proc(sel_attrs: map[string]string = nil, selected_idx := -1) -> ^dom
         o := dom.make_node(.Element)
         o.tag = strings.clone("option")
         o.attrs = make(map[string]string)
-        o.attrs[strings.clone("value")] = strings.clone(vals[i])
-        if i == selected_idx do o.attrs[strings.clone("selected")] = strings.clone("true")
+        dom.set_attr(o, strings.clone("value"), strings.clone(vals[i]))
+        if i == selected_idx do dom.set_attr(o, strings.clone("selected"), strings.clone("true"))
         txt := dom.make_node(.Text)
         txt.text = strings.clone(labels[i])
         dom.append_child(o, txt)
@@ -47,6 +47,7 @@ m171_dom :: proc(sel_attrs: map[string]string = nil, selected_idx := -1) -> ^dom
 @(test)
 m171_selected_index_default_e_zero :: proc(t: ^testing.T) {
     root := m171_dom()
+    defer dom.free_tree(root)
     v := run_with_dom(`document.getElementById("s").selectedIndex`, root)
     n, ok := v.(f64)
     testing.expect(t, ok, "selectedIndex é número")
@@ -56,6 +57,7 @@ m171_selected_index_default_e_zero :: proc(t: ^testing.T) {
 @(test)
 m171_selected_index_segue_o_atributo_selected :: proc(t: ^testing.T) {
     root := m171_dom(selected_idx = 2)
+    defer dom.free_tree(root)
     v := run_with_dom(`document.getElementById("s").selectedIndex`, root)
     testing.expectf(t, v.(f64) == 2, "<option selected> manda; veio %v", v)
 }
@@ -66,6 +68,7 @@ m171_value_do_select_vence_o_selected :: proc(t: ^testing.T) {
     defer delete(attrs)
     attrs["value"] = "fin"
     root := m171_dom(attrs, selected_idx = 2)
+    defer dom.free_tree(root)
     v := run_with_dom(`document.getElementById("s").selectedIndex`, root)
     testing.expectf(t, v.(f64) == 1, "o value corrente vence o default; veio %v", v)
 }
@@ -75,6 +78,7 @@ m171_value_do_select_vence_o_selected :: proc(t: ^testing.T) {
 @(test)
 m171_set_selected_index_move_o_value :: proc(t: ^testing.T) {
     root := m171_dom()
+    defer dom.free_tree(root)
     v := run_with_dom(`
         var s = document.getElementById("s");
         s.selectedIndex = 2;
@@ -87,6 +91,7 @@ m171_set_selected_index_move_o_value :: proc(t: ^testing.T) {
 @(test)
 m171_set_selected_index_fora_da_faixa :: proc(t: ^testing.T) {
     root := m171_dom(selected_idx = 1)
+    defer dom.free_tree(root)
     v := run_with_dom(`
         var s = document.getElementById("s");
         s.selectedIndex = 9;

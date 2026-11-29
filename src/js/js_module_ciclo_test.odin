@@ -204,7 +204,7 @@ teto_de_modulos_corta_no_limite :: proc(t: ^testing.T) {
     sb := strings.builder_make(context.temp_allocator)
     for i in 0 ..< MAX_MODULES + 20 {
         nome := fmt.tprintf("m%d.js", i)
-        vm.module_stubs[strings.clone(nome)] = `export const v = 1;`
+        vm.module_stubs[own_str_raw(vm, nome)] = `export const v = 1;`
         strings.write_string(&sb, `import * as a`)
         strings.write_int(&sb, i)
         strings.write_string(&sb, ` from "`)

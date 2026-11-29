@@ -59,12 +59,14 @@ script_register :: proc(vm: ^Interp, url, src: string) -> ^Script_Src {
 }
 
 scripts_free :: proc(vm: ^Interp) {
-    for s in vm.all_scripts {
-        if s.url != "" do delete(s.url, vm.script_alloc)
-        delete(s.lines)
-        free(s, vm.script_alloc)
-    }
+    for s in vm.all_scripts do script_free(vm, s)
     delete(vm.all_scripts)
+}
+
+script_free :: proc(vm: ^Interp, s: ^Script_Src) {
+    if s.url != "" do delete(s.url, vm.script_alloc)
+    delete(s.lines)
+    free(s, vm.script_alloc)
 }
 
 // pos (offset+1) → linha e coluna 1-based. Coluna em CODE UNITS UTF-16, como o V8.

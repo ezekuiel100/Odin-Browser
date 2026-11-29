@@ -5,7 +5,7 @@ package js
 // chamado a partir de vm_init.
 //
 // Convenção de memória: strings NOVAS criadas aqui viram propriedade do vm
-// (owned_strings) via own_str/own_taken, liberadas no vm_destroy.
+// (owned_strings) via own_str/own_taken; o GC libera as inalcançáveis.
 
 import "core:math"
 import "core:math/rand"
@@ -23,7 +23,7 @@ arg :: proc(args: []Value, i: int) -> Value {
 // Clona `s` para memória do vm (para views/fatias de strings existentes).
 own_str :: proc(vm: ^Interp, s: string) -> Value {
     c := clone_js_string(s)
-    append(&vm.owned_strings, c)
+    gc_track_string(vm, c)
     return c
 }
 
@@ -31,7 +31,7 @@ own_str :: proc(vm: ^Interp, s: string) -> Value {
 // (o `text` de um Canvas_Cmd), onde um `Value` não serve.
 own_str_raw :: proc(vm: ^Interp, s: string) -> string {
     c := clone_js_string(s)
-    append(&vm.owned_strings, c)
+    gc_track_string(vm, c)
     return c
 }
 
@@ -40,10 +40,10 @@ own_taken :: proc(vm: ^Interp, s: string) -> Value {
     if js_has_surrogate_pair(s) {
         c := clone_js_string(s)
         delete(s)
-        append(&vm.owned_strings, c)
+        gc_track_string(vm, c)
         return c
     }
-    append(&vm.owned_strings, s)
+    gc_track_string(vm, s)
     return s
 }
 
@@ -906,7 +906,7 @@ to_js_string :: proc(vm: ^Interp, v: Value) -> string {
     to_text(&sb, val)
     out := strings.clone(strings.to_string(sb))
     strings.builder_destroy(&sb)
-    append(&vm.owned_strings, out)
+    gc_track_string(vm, out)
     return out
 }
 
