@@ -1,0 +1,35 @@
+﻿<anon# .> block x=0 y=0 w=800 h=500
+  <html# .> block x=0 y=0 w=800 h=500
+    <body# .> block x=0 y=0 w=800 h=500
+      <section# .> block x=0 y=0 w=800 h=120
+        <div# .> flex x=0 y=0 w=100 h=100 dir=Column gap=0
+          <div#column-content .> block x=0 y=0 w=100 h=20
+            <div# .> inline x=0 y=0 w=100 h=20
+          <div#column-after .> inline x=0 y=20 w=100 h=80
+      <section# .> block x=0 y=120 w=800 h=60
+        <div# .> flex x=0 y=120 w=100 h=30 dir=Column gap=0
+          <div#column-padding .> block x=0 y=120 w=100 h=40
+            <div# .> inline x=0 y=130 w=100 h=100
+      <section# .> block x=0 y=180 w=800 h=120
+        <div# .> flex x=0 y=180 w=100 h=100 dir=Column gap=0
+          <div#column-ratio .> block x=0 y=180 w=100 h=100
+            <div# .> inline x=0 y=180 w=100 h=20
+      <section# .> block x=0 y=300 w=800 h=120
+        <div# .> flex x=0 y=300 w=100 h=100 dir=Row gap=0
+          <div#orthogonal-grid .> grid x=0 y=300 w=100 h=100 cols=0 rows=0 gap=0
+            <div#orthogonal-child .> inline x=0 y=300 w=100 h=100
+          <div# .> inline x=100 y=300 w=20 h=10
+      <section# .> block x=0 y=420 w=800 h=40
+        <div# .> grid x=0 y=420 w=300 h=20 cols=2 rows=0 gap=0
+          <div# .> flex x=0 y=420 w=200 h=10 dir=Row gap=0
+            <div# .> inline x=0 y=420 w=50 h=10
+            <div# .> inline x=50 y=420 w=150 h=10
+          <div#mixed-min .> inline x=0 y=430 w=75 h=10
+          <div#mixed-max .> inline x=75 y=430 w=125 h=10
+      <section# .> block x=0 y=460 w=800 h=40
+        <div# .> grid x=0 y=460 w=300 h=20 cols=2 rows=0 gap=0
+          <div# .> flex x=0 y=460 w=200 h=10 dir=Row gap=0
+            <div# .> inline x=0 y=460 w=50 h=10
+            <div# .> inline x=50 y=460 w=150 h=10
+          <div#mixed-zero .> inline x=0 y=470 w=50 h=10
+          <div#mixed-content .> inline x=50 y=470 w=150 h=10

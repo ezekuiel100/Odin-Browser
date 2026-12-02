@@ -316,6 +316,7 @@ Box :: struct {
     writing_mode: Writing_Mode,
     text_orientation: Text_Orientation,
     vertical_block_extent: f32,
+    natural_content_h: f32, // measured content before preferred/forced height and min/max
     direction: Directionality,
     text_indent_pct: bool,
     word_spacing:    f32,  // px extra em cada espaço entre palavras (nível de bloco)
@@ -3071,6 +3072,7 @@ layout_box :: proc(b: ^Box, x, y, avail_w: f32, force_w: f32 = -1, force_h: f32 
     nat_h := content_h
     contain_block := b.container_size || (b.container_inline && b.writing_mode != .Horizontal)
     if contain_block do content_h = b.has_cis_h ? b.cis_h : 0 // altura natural do conteúdo (antes de height/max-height)
+    b.natural_content_h = contain_block ? content_h : nat_h
 
     // altura imposta (flex) ou explícita (height) substitui a do conteúdo
     if force_h >= 0 {
@@ -4285,16 +4287,7 @@ layout_flex_column :: proc(b: ^Box, avail_h: f32 = -1) -> f32 {
         // (flex-basis:0) numa linha que já transborda encolhe a shrink×base = 0 e SOME
         // — era o colapso do bandcamp (`main.app` h=0) e da coingecko.
         if !child.has_minh && !child.scroll_container {
-            cbm := child.h // altura de conteúdo natural (pass A, force_h=-1)
-            // "specified size suggestion": com height definida, ela limita o mínimo.
-            if child.has_height do cbm = min(cbm, child.height)
-            if child.aspect > 0 && child.def_w {
-                ew := child.padding[3] + child.padding[1] + bw_x(child)
-                eh := child.padding[0] + child.padding[2] + bw_y(child)
-                transferred := child.box_sizing == .Border ? cs / child.aspect : max(0, cs-ew) / child.aspect + eh
-                if child.kind == .Image { cbm = min(cbm, transferred) } else { cbm = max(cbm, transferred) }
-                if child.has_height do cbm = min(cbm, child.box_sizing == .Border ? child.height : child.height + eh)
-            }
+            cbm := flex_auto_min_h(child, cw, avail_h, istr && !wrapping)
             mins[i] = max(mins[i], min(cbm, maxs[i]))
         }
     }
@@ -4532,7 +4525,7 @@ layout_grid :: proc(b: ^Box, avail_h: f32 = -1) -> f32 {
         // itens de um filho subgrid de COLUNAS dimensionam as trilhas DESTE grid
         // como se fossem itens dele (css-grid-2 §9); sem subgrid é a lista crua.
         fi, fc, fs, fx := grid_flatten_cols(items[:], col_of, cspan_of, col_gap)
-        widths = grid_col_widths(tracks, cw, col_gap, fi, fc, fs, fx)
+        widths = grid_col_widths(tracks, cw, col_gap, fi, fc, fs, fx, avail_h)
         grid_stretch_auto_tracks(tracks, widths, cw-col_gap*f32(nc-1), b.jc_stretch)
         // posições x das colunas — justify-content distribui a sobra horizontal
         xs = grid_track_positions(widths, col_gap, cw, b.justify, true, b.justify_ovf == .Unsafe)
@@ -5028,7 +5021,7 @@ grid_row_heights :: proc(b: ^Box, items: []^Box, widths, xs: []f32, col_of, cspa
                 continue
             }
         } else {
-            layout_box(it, b.content_x, b.content_y, sw, fw, -1)
+            layout_box(it, b.content_x, b.content_y, sw, fw, -1, cb_h=has_h ? ch : -1)
         }
         if rs != 1 do continue
         t := trk[r0]
@@ -5246,7 +5239,10 @@ grid_stretch_auto_tracks :: proc(tracks: []Grid_Track, sizes: []f32, available: 
 
 // Resolve a largura de cada coluna. Sempre ao menos 1 coluna.
 @(private="file")
-grid_col_widths :: proc(tracks: []Grid_Track, cw, col_gap: f32, items: []^Box, col_of, cspan_of: []int, extra: []f32 = nil) -> []f32 {
+Grid_Constraint :: enum { Available, MinContent, MaxContent }
+
+@(private="file")
+grid_col_widths :: proc(tracks: []Grid_Track, cw, col_gap: f32, items: []^Box, col_of, cspan_of: []int, extra: []f32 = nil, available_h: f32 = -1, constraint: Grid_Constraint = .Available) -> []f32 {
     nc := len(tracks)
     widths := make([]f32, nc, context.temp_allocator)
 
@@ -5261,10 +5257,10 @@ grid_col_widths :: proc(tracks: []Grid_Track, cw, col_gap: f32, items: []^Box, c
         if cspan_of[k] == 1 {
             t := tracks[c]
             margins := it.margin[3] + it.margin[1] + (extra != nil ? extra[k] : 0)
-            minimum := grid_item_min_w(it, t, cw) + margins
+            minimum := grid_item_min_w(it, t, cw, available_h) + margins
             if t.kind == .Fr || t.kind == .Auto || t.de_minmax do floors[c] = max(floors[c], minimum)
-            if t.kind == .Auto {
-                w := measure_intrinsic_w(it, t.max_kind == .MinContent) + margins
+            if t.kind == .Auto || (t.kind == .Fr && constraint == .MaxContent) {
+                w := measure_intrinsic_w(it, t.max_kind == .MinContent, available_h) + margins
                 if t.max_kind == .FitContent {
                     cap := t.fit_pct ? t.value * cw : t.value
                     w = min(w, cap)
@@ -5274,51 +5270,115 @@ grid_col_widths :: proc(tracks: []Grid_Track, cw, col_gap: f32, items: []^Box, c
         }
     }
 
-    // Spans of equal length read the same bases, so DOM order cannot change
-    // the result. Flexible spans grow only fr tracks, in their factor ratios.
+    // Grid 12.5: resolve intrinsic minima, content minima, max-content minima,
+    // intrinsic maxima and max-content maxima in separate passes. Publishing
+    // each pass before the next is essential for mixed sizing functions.
+    // Equal-span items always read the same bases within a pass.
     for span in 2 ..= nc {
-        planned_min := make([]f32, nc, context.temp_allocator)
-        planned_max := make([]f32, nc, context.temp_allocator)
-        for it, k in items {
-            if cspan_of[k] != span do continue
-            start := col_of[k]
-            if start < 0 || start+span > nc do continue
-            has_fr := false
-            for j in start ..< start+span do has_fr = has_fr || tracks[j].kind == .Fr
-            for maximum in 0 ..< 2 {
+        for phase in 0 ..< 5 {
+            maximum := phase >= 3
+            planned := make([]f32, nc, context.temp_allocator)
+            for it, k in items {
+                if cspan_of[k] != span do continue
+                start := col_of[k]
+                if start < 0 || start+span > nc do continue
+                has_fr := false
+                for j in start ..< start+span do has_fr = has_fr || tracks[j].kind == .Fr
+                if has_fr && (phase != 0 || !it.has_minw) do continue
                 values := make([]f32, span, context.temp_allocator)
                 limits := make([]f32, span, context.temp_allocator)
                 weights := make([]f32, span, context.temp_allocator)
                 for j in 0 ..< span {
                     idx := start+j; t := tracks[idx]
-                    values[j] = maximum == 1 ? max(auto_w[idx], floors[idx]) : floors[idx]
+                    values[j] = maximum ? max(auto_w[idx], floors[idx]) : floors[idx]
                     limits[j] = values[j]
-                    if t.kind == .Fixed { values[j] = max(t.value, floors[idx]); limits[j] = values[j] }
-                    if t.kind == .Pct { values[j] = max(t.value*cw, floors[idx]); limits[j] = values[j] }
-                    eligible := has_fr ? t.kind == .Fr && t.min_kind != .Fixed : t.kind == .Auto && (maximum == 1 || t.min_kind != .Fixed)
+                    // Fixed maxima constrain growth, but an intrinsic minimum
+                    // starts at its base, not at that maximum's preferred size.
+                    if !t.de_minmax && t.kind == .Fixed { values[j] = max(t.value, floors[idx]); limits[j] = values[j] }
+                    if !t.de_minmax && t.kind == .Pct { values[j] = max(t.value*cw, floors[idx]); limits[j] = values[j] }
+                    eligible := false
+                    if has_fr { eligible = t.kind == .Fr && t.min_kind != .Fixed }
+                    else {
+                        switch phase {
+                        case 0: eligible = t.min_kind == .Auto || t.min_kind == .MinContent || t.min_kind == .MaxContent
+                        case 1: eligible = t.min_kind == .MinContent || t.min_kind == .MaxContent
+                        case 2: eligible = t.min_kind == .MaxContent
+                        case 3: eligible = t.kind == .Auto
+                        case 4: eligible = t.kind == .Auto && t.max_kind != .MinContent
+                        }
+                        if (t.kind == .Fixed || t.kind == .Pct) && !t.de_minmax do eligible = false
+                    }
                     if eligible {
                         weights[j] = has_fr ? max(0, t.value) : 1
                         limits[j] = FLT_MAX
-                        if maximum == 1 && t.max_kind == .FitContent do limits[j] = max(values[j], t.fit_pct ? t.value*cw : t.value)
+                        if t.kind == .Fixed do limits[j] = max(values[j],t.value)
+                        if t.kind == .Pct do limits[j] = max(values[j],t.value*cw)
+                        if maximum && t.max_kind == .FitContent do limits[j] = max(values[j], t.fit_pct ? t.value*cw : t.value)
                     }
                 }
-                need := measure_intrinsic_w(it, maximum == 0) + it.margin[3]+it.margin[1] + (extra != nil ? extra[k] : 0) - col_gap*f32(span-1)
-                // Automatic minimum vanishes for multi-track flexible spans.
-                if has_fr && maximum == 0 && !it.has_minw do continue
-                if has_fr && maximum == 1 do continue // definite fr space is resolved below
+                contribution := measure_intrinsic_w(it, phase != 2 && phase != 4, available_h)
+                if phase == 0 {
+                    if it.has_minw { contribution, _ = box_min_max_axis(it,.Row,cw) }
+                    else if it.scroll_container { contribution = it.padding[3]+it.padding[1]+bw_x(it) }
+                    // An automatic minimum spanning only fixed maxima cannot
+                    // force those tracks past their combined fixed limit.
+                    if !it.has_width && !it.has_minw {
+                        fixed_maxima := true
+                        cap: f32
+                        for j in 0 ..< span {
+                            t := tracks[start+j]
+                            fixed_maxima = fixed_maxima && (t.kind == .Fixed || t.kind == .Pct)
+                            cap += max(floors[start+j],t.kind == .Pct ? t.value*cw : t.value)
+                        }
+                        if fixed_maxima do contribution = min(contribution,cap+col_gap*f32(span-1))
+                    }
+                }
+                need := contribution + it.margin[3]+it.margin[1] + (extra != nil ? extra[k] : 0) - col_gap*f32(span-1)
                 before := make([]f32, span, context.temp_allocator); copy(before, values)
                 grid_grow_span(values, limits, weights, need)
+                // Intrinsic bases may exceed fixed growth limits when no other
+                // affected minimum can absorb the contribution (12.5.1). Do not
+                // redirect that space into a track with an unrelated fixed min.
+                if !maximum {
+                    for w, j in weights do if w > 0 do limits[j] = FLT_MAX
+                    grid_grow_span(values,limits,weights,need)
+                }
                 for j in 0 ..< span {
                     idx := start+j
-                    if maximum == 0 { planned_min[idx] = max(planned_min[idx], values[j]-before[j]) }
-                    else { planned_max[idx] = max(planned_max[idx], values[j]-before[j]) }
+                    planned[idx] = max(planned[idx], values[j]-before[j])
                 }
             }
+            for j in 0 ..< nc {
+                if maximum { auto_w[j] = max(floors[j],auto_w[j])+planned[j] }
+                else { floors[j] += planned[j]; auto_w[j] = max(floors[j],auto_w[j]) }
+            }
         }
-        for j in 0 ..< nc {
-            floors[j] += planned_min[j]
-            auto_w[j] = max(floors[j], auto_w[j]+planned_max[j])
+    }
+
+    if constraint != .Available {
+        for t, i in tracks {
+            widths[i] = constraint == .MinContent ? floors[i] : max(floors[i],auto_w[i])
+            if t.kind == .Fixed && (!t.de_minmax || constraint == .MaxContent) do widths[i] = max(widths[i],t.value)
         }
+        if constraint == .MaxContent {
+            // One common flex fraction includes all crossing items. Fixed and
+            // intrinsic non-flex tracks keep the sizes resolved above.
+            fraction: f32
+            for t, i in tracks do if t.kind == .Fr && t.value > 0 do fraction = max(fraction,widths[i]/max(1,t.value))
+            for it, k in items {
+                start := col_of[k]; count := cspan_of[k]
+                if start < 0 || count < 1 || start+count > nc do continue
+                values := make([]f32,count,context.temp_allocator); copy(values,widths[start:start+count])
+                need := measure_intrinsic_w(it,false,available_h)+it.margin[3]+it.margin[1]+(extra != nil ? extra[k] : 0)-col_gap*f32(count-1)
+                grid_resolve_fr(tracks[start:start+count],values,need)
+                for j in 0 ..< count {
+                    t := tracks[start+j]
+                    if t.kind == .Fr && t.value > 0 do fraction = max(fraction,values[j]/t.value)
+                }
+            }
+            for t, i in tracks do if t.kind == .Fr do widths[i] = max(widths[i],fraction*t.value)
+        }
+        return widths
     }
 
     // Start at the resolved bases. Maximize by equal increments, freezing at
@@ -5353,22 +5413,22 @@ grid_col_widths :: proc(tracks: []Grid_Track, cw, col_gap: f32, items: []^Box, c
 // Single-track minimum contribution. Explicit intrinsic minima apply even with
 // overflow:hidden; only the automatic minimum is disabled by scrollability.
 @(private="file")
-grid_item_min_w :: proc(it: ^Box, t: Grid_Track, cw: f32) -> f32 {
+grid_item_min_w :: proc(it: ^Box, t: Grid_Track, cw: f32, available_h: f32 = -1) -> f32 {
     if (t.kind == .Fixed || t.kind == .Pct) && !t.de_minmax do return 0
     switch t.min_kind {
     case .Fixed, .FitContent: return 0
-    case .MinContent: return measure_intrinsic_w(it, true)
-    case .MaxContent: return measure_intrinsic_w(it)
+    case .MinContent: return measure_intrinsic_w(it, true, available_h)
+    case .MaxContent: return measure_intrinsic_w(it, false, available_h)
     case .Auto:
         lo, hi := box_min_max_axis(it, .Row, cw)
         if it.has_minw do return lo
         if it.scroll_container do return 0
-        cbm := flex_auto_min_w(it, cw)
+        cbm := flex_auto_min_w(it, cw, available_h)
         if it.has_width && !it.width_pct {
             ew := it.padding[3] + it.padding[1] + bw_x(it)
             cbm = it.box_sizing == .Border ? it.width : it.width + ew
         }
-        if t.de_minmax && t.kind == .Fixed do hi = min(hi, max(t.value, track_min(t, cw)))
+        if t.de_minmax && t.kind == .Fixed && !it.has_width do hi = min(hi, max(t.value, track_min(t, cw)))
         return min(cbm, hi)
     }
     return 0
@@ -6116,7 +6176,7 @@ flex_base_main :: proc(c: ^Box, cw: f32, cross_h: f32 = -1) -> (base, grow, shri
         return
     }
     if transferred, ok := flex_transferred_w(c, cross_h); ok { base = transferred; return }
-    base = measure_intrinsic_w(c)
+    base = measure_intrinsic_w(c, false, cross_h)
     return
 }
 
@@ -6153,7 +6213,7 @@ float_fit_width :: proc(child: ^Box, avail: f32) -> f32 {
 // comportamento antigo (encolhe demais), enquanto SUPERESTIMAR inventa um overflow
 // que o Chrome não tem — que é o erro caro.
 @(private="file")
-measure_min_content_w :: proc(b: ^Box, ignore_specified := false) -> f32 {
+measure_min_content_w :: proc(b: ^Box, ignore_specified := false, available_h: f32 = -1) -> f32 {
     b.geometry_memo.valid = false
     extra := b.padding[3] + b.padding[1] + bw_x(b)
     if !ignore_specified && b.has_width && !b.width_pct {
@@ -6161,9 +6221,10 @@ measure_min_content_w :: proc(b: ^Box, ignore_specified := false) -> f32 {
     }
     if b.container_inline && (b.container_size || b.writing_mode == .Horizontal) do return extra + (b.has_cis_w ? b.cis_w : 0)
     content: f32 = 0
+    child_h := intrinsic_available_h(b, available_h)
     if b.is_inline && b.writing_mode != .Horizontal {
         // Physical width is the vertical block extent, for both intrinsic constraints.
-        layout_vertical_inline(b, orthogonal_inline_limit(b), false)
+        layout_vertical_inline(b, orthogonal_inline_limit(b, available_h), false)
         content = b.vertical_block_extent
     } else if b.is_inline {
         content = inline_min_width(b)
@@ -6174,7 +6235,7 @@ measure_min_content_w :: proc(b: ^Box, ignore_specified := false) -> f32 {
         nvis := 0
         for c in b.children {
             if c.pos == .Absolute || c.pos == .Fixed do continue
-            content += measure_min_content_w(c) + c.margin[3] + c.margin[1]
+            content += measure_min_content_w(c, false, child_h) + c.margin[3] + c.margin[1]
             nvis += 1
         }
         if nvis > 1 do content += (b.gap_pct ? f32(0) : b.gap) * f32(nvis - 1)
@@ -6187,12 +6248,12 @@ measure_min_content_w :: proc(b: ^Box, ignore_specified := false) -> f32 {
             content = iw
         }
     } else if b.is_grid {
-        content = grid_intrinsic_w(b, true)
+        content = grid_intrinsic_w(b, true, child_h)
     } else {
         // Bloco, flex com wrap e coluna: a maior contribuição mínima dos filhos.
         for c in b.children {
             if c.pos == .Absolute || c.pos == .Fixed do continue
-            w := measure_min_content_w(c) + c.margin[3] + c.margin[1]
+            w := measure_min_content_w(c, false, child_h) + c.margin[3] + c.margin[1]
             if w > content do content = w
         }
     }
@@ -6204,7 +6265,7 @@ measure_min_content_w :: proc(b: ^Box, ignore_specified := false) -> f32 {
 // "content size suggestion" (o min-content do conteúdo).
 @(private="file")
 flex_auto_min_w :: proc(c: ^Box, cw: f32 = -1, cross_h: f32 = -1) -> f32 {
-    cbm := measure_min_content_w(c, true)
+    cbm := measure_min_content_w(c, true, cross_h)
     // Cross-axis constraints also clamp the content-size suggestion through the
     // ratio, even when the preferred cross-size itself is auto.
     if c.aspect > 0 {
@@ -6254,19 +6315,74 @@ flex_transferred_w :: proc(c: ^Box, cross_h: f32) -> (f32, bool) {
     return max(0, h - eh) * ratio + ew, true
 }
 
-// Contribuição intrínseca em border-box, sem executar layout nem alterar estilos.
+// Column counterpart of flex_auto_min_w. Content, transferred and specified
+// suggestions must be independent; a preferred height is only the final cap.
+// All suggestions are border-box sizes, including padding/borders exactly once.
 @(private="file")
-measure_intrinsic_w :: proc(b: ^Box, min_content := false) -> f32 {
+flex_auto_min_h :: proc(c: ^Box, cw, main_h: f32, stretched_cross: bool) -> f32 {
+    ew := c.padding[3]+c.padding[1]+bw_x(c)
+    eh := c.padding[0]+c.padding[2]+bw_y(c)
+    cbm := c.natural_content_h+eh
+    ratio := c.aspect
+    natural := ratio <= 0 && c.kind == .Image
+    if natural {
+        w, h := image_dims(c)
+        if w > 0 && h > 0 do ratio = w/h
+    }
+    if c.kind == .Image {
+        _, h := image_dims(c)
+        cbm = h+eh
+        // The preferred CSS ratio can replace the natural image ratio. A
+        // stretched cross-size participates even without a preferred width.
+        if ratio > 0 && c.w >= ew {
+            cbm = c.box_sizing == .Border && !natural ? c.w/ratio : (c.w-ew)/ratio+eh
+        }
+    }
+    if ratio > 0 {
+        lo, hi := box_min_max_axis(c,.Row,cw)
+        border_ratio := c.box_sizing == .Border && !natural
+        if border_ratio {
+            lo /= ratio
+            if hi < FLT_MAX do hi /= ratio
+        } else {
+            lo = max(0,lo-ew)/ratio+eh
+            if hi < FLT_MAX do hi = max(0,hi-ew)/ratio+eh
+        }
+        cbm = clamp_main(cbm,lo,hi)
+        if c.def_w || stretched_cross {
+            w := c.w
+            if c.def_w {
+                w = c.width_pct ? pct_resolve(c.width,c.width_pct_off,cw,c.width_bd) : c.width
+                if c.box_sizing == .Content do w += ew
+            }
+            w = stretch_clamp(c,.Row,w,cw)
+            transferred := border_ratio ? w/ratio : max(0,w-ew)/ratio+eh
+            cbm = c.kind == .Image ? min(cbm,transferred) : max(cbm,transferred)
+        }
+    }
+    if c.has_height || (c.has_height_pct && main_h >= 0) {
+        h := c.has_height_pct ? pct_resolve(c.height_pct,c.height_pct_off,main_h,c.height_bd) : c.height
+        if c.box_sizing == .Content do h += eh
+        cbm = min(cbm,h)
+    }
+    return max(eh,cbm)
+}
+
+// Intrinsic border-box contribution. Orthogonal text also needs inline layout
+// at its available physical height; invalidate geometry before measuring it.
+@(private="file")
+measure_intrinsic_w :: proc(b: ^Box, min_content := false, available_h: f32 = -1) -> f32 {
     b.geometry_memo.valid = false
-    if min_content || b.width_minc do return measure_min_content_w(b)
+    if min_content || b.width_minc do return measure_min_content_w(b, false, available_h)
     extra := b.padding[3] + b.padding[1] + bw_x(b)
     if b.has_width && !b.width_pct {
         return b.box_sizing == .Border ? b.width : b.width + extra
     }
     if b.container_inline && (b.container_size || b.writing_mode == .Horizontal) do return extra + (b.has_cis_w ? b.cis_w : 0)
     content: f32 = 0
+    child_h := intrinsic_available_h(b, available_h)
     if b.is_inline && b.writing_mode!=.Horizontal {
-        layout_vertical_inline(b,orthogonal_inline_limit(b),false)
+        layout_vertical_inline(b,orthogonal_inline_limit(b,available_h),false)
         content=b.vertical_block_extent
     } else if b.is_inline {
         content = inline_max_width(b)
@@ -6276,7 +6392,7 @@ measure_intrinsic_w :: proc(b: ^Box, min_content := false) -> f32 {
         visible := 0
         for c in b.children {
             if c.pos == .Absolute || c.pos == .Fixed do continue
-            content += measure_intrinsic_w(c) + c.margin[3] + c.margin[1]
+            content += measure_intrinsic_w(c, false, child_h) + c.margin[3] + c.margin[1]
             visible += 1
         }
         if visible > 1 do content += (b.gap_pct ? f32(0) : b.gap) * f32(visible - 1)
@@ -6286,11 +6402,11 @@ measure_intrinsic_w :: proc(b: ^Box, min_content := false) -> f32 {
     } else if b.is_grid {
         // grid: max-content = SOMA das larguras de coluna (cada coluna = max-content
         // dos itens span-1 nela; trilhas px fixam; fr/auto/fit-content usam conteúdo).
-        content = grid_intrinsic_w(b, min_content)
+        content = grid_intrinsic_w(b, min_content, child_h)
     } else {
         for c in b.children {
             if c.pos == .Absolute || c.pos == .Fixed do continue
-            w := measure_intrinsic_w(c) + c.margin[3] + c.margin[1]
+            w := measure_intrinsic_w(c, false, child_h) + c.margin[3] + c.margin[1]
             if w > content do content = w
         }
     }
@@ -6337,14 +6453,14 @@ grid_track_at :: proc(b: ^Box, c: int) -> Grid_Track {
 // `css-grid/grid-flex-spanning-items-001` mede exatamente isso: `width:min-content`
 // num grid `1fr 30px` com item span-2 tem de dar 30, com o item transbordando).
 @(private="file")
-grid_intrinsic_w :: proc(b: ^Box, min_content := false) -> f32 {
+grid_intrinsic_w :: proc(b: ^Box, min_content := false, available_h: f32 = -1) -> f32 {
     items := make([dynamic]^Box, context.temp_allocator)
     for c in b.children {
         if c.pos == .Absolute || c.pos == .Fixed do continue
         append(&items, c)
     }
     n := len(items)
-    if n == 0 do return 0
+    if n == 0 && b.grid_track_n == 0 do return 0
     col_gap := b.gap_pct ? max(0, b.gap_off) : b.gap
 
     // nº de colunas primárias do template (max-content ignora auto-fill: mede o
@@ -6362,102 +6478,25 @@ grid_intrinsic_w :: proc(b: ^Box, min_content := false) -> f32 {
     for i in 0 ..< n do ncols = max(ncols, col_of[i] + cspan_of[i])
     if ncols < 1 do ncols = 1
 
-    // max-content de cada coluna (border-box do item + margens), só span-1
-    colw := make([]f32, ncols, context.temp_allocator)
-    for it, i in items {
-        if cspan_of[i] != 1 do continue
-        c := col_of[i]
-        if c < 0 || c >= ncols do continue
-        t := grid_track_at(b, c)
-        w := measure_intrinsic_w(it, min_content || t.max_kind == .MinContent) + it.margin[3] + it.margin[1]
-        if min_content && t.min_kind == .MaxContent do w = measure_intrinsic_w(it) + it.margin[3] + it.margin[1]
-        if min_content && t.de_minmax && t.min_kind == .Fixed do w = t.min_px
-        if t.max_kind == .FitContent && !t.fit_pct {
-            floor := measure_intrinsic_w(it, true) + it.margin[3] + it.margin[1]
-            w = max(floor, min(w, t.value))
+    // Intrinsic and available-space layout use the same track-sizing phases.
+    // Percentages are auto during intrinsic measurement; resolving them against
+    // the resulting width later must not feed back into this contribution.
+    tracks := make([]Grid_Track,ncols,context.temp_allocator)
+    for &t, c in tracks {
+        t = grid_track_at(b,c)
+        if t.kind == .Pct {
+            t.kind = .Auto; t.max_kind = .Auto; t.value = 0
+            if !t.de_minmax do t.min_kind = .Auto
         }
-        if w > colw[c] do colw[c] = w
-    }
-
-    // Itens com SPAN, em ordem CRESCENTE de span (spec §12.5: os spans menores
-    // resolvem primeiro, e os maiores só distribuem o que ainda falta). O item
-    // paga os gaps que ele mesmo atravessa e as trilhas de px FIXO; o resto é
-    // repartido igualmente entre as trilhas intrínsecas que ele cobre.
-    for span in 2 ..= ncols {
-        planned := make([]f32, ncols, context.temp_allocator)
-        for it, i in items {
-            s := cspan_of[i]
-            if s != span do continue
-            c0 := col_of[i]
-            if c0 < 0 || c0 + s > ncols do continue
-            need := measure_intrinsic_w(it, min_content) + it.margin[3] + it.margin[1] - col_gap * f32(s - 1)
-            if !min_content {
-                span_tracks := make([]Grid_Track, s, context.temp_allocator)
-                span_widths := make([]f32, s, context.temp_allocator)
-                has_fr := false
-                for k in 0 ..< s {
-                    t := grid_track_at(b, c0 + k)
-                    span_tracks[k] = t
-                    span_widths[k] = max(colw[c0+k], t.min_px)
-                    if t.kind == .Fixed do span_widths[k] = max(t.value, t.min_px)
-                    has_fr = has_fr || t.kind == .Fr
-                }
-                if has_fr {
-                    grid_resolve_fr(span_tracks, span_widths, need)
-                    for k in 0 ..< s do if span_tracks[k].kind == .Fr do planned[c0+k] = max(planned[c0+k], span_widths[k]-colw[c0+k])
-                    continue
-                }
-            }
-            have: f32 = 0
-            n_flex := 0
-            for c in c0 ..< c0 + s {
-                t := grid_track_at(b, c)
-                if t.kind == .Fixed {
-                    need -= t.value // trilha fixa não cresce: sai da conta
-                } else if min_content && t.kind == .Fr {
-                    // fr sob min-content fica na base (0) e não come da conta
-                } else {
-                    have += colw[c]
-                    n_flex += 1
-                }
-            }
-            if n_flex == 0 || need <= have do continue
-            extra := (need - have) / f32(n_flex)
-            for c in c0 ..< c0 + s {
-                t := grid_track_at(b, c)
-                if t.kind == .Fixed do continue
-                if min_content && t.kind == .Fr do continue
-                planned[c] = max(planned[c], extra)
-            }
-        }
-        for c in 0 ..< ncols do colw[c] += planned[c]
-    }
-
-    // In an indefinite axis, all flexible tracks share one fraction. A wide
-    // item in a 1fr track therefore also enlarges its 2fr neighbour.
-    if !min_content {
-        fraction: f32 = 0
-        for c in 0 ..< ncols {
-            t := grid_track_at(b, c)
-            if t.kind == .Fr && t.value > 0 do fraction = max(fraction, max(colw[c], t.min_px) / max(t.value, 1))
-        }
-        for c in 0 ..< ncols {
-            t := grid_track_at(b, c)
-            if t.kind == .Fr do colw[c] = max(colw[c], fraction * t.value)
+        if t.min_pct > 0 { t.min_pct = 0; t.min_kind = .Auto }
+        if t.max_kind == .FitContent && t.fit_pct {
+            t.max_kind = .MaxContent; t.fit_pct = false; t.value = 0
         }
     }
-
-    total: f32 = 0
-    for c in 0 ..< ncols {
-        t := grid_track_at(b, c)
-        w := colw[c]
-        // px fixo sobrepõe o conteúdo; fr/auto/fit-content (→ .Auto)/% usam o conteúdo.
-        // O piso de minmax (min_px/min_pct→px) ainda vale.
-        if t.kind == .Fixed do w = t.value
-        if m := t.min_px; m > w do w = m
-        total += w
-    }
-    total += col_gap * f32(max(0, ncols - 1))
+    constraint := min_content ? Grid_Constraint.MinContent : .MaxContent
+    widths := grid_col_widths(tracks,0,col_gap,items[:],col_of,cspan_of,available_h=intrinsic_available_h(b,available_h),constraint=constraint)
+    total := col_gap*f32(max(0,ncols-1))
+    for w in widths do total += w
     return total
 }
 
@@ -12099,10 +12138,21 @@ tab_advance :: proc(it: ^Inline_Item, x, word_spacing: f32) -> f32 {
 
 // Available inline extent shared by physical-width intrinsic measurements.
 @(private="file")
-orthogonal_inline_limit :: proc(b: ^Box) -> f32 {
-    limit := b.has_height ? b.height : max(1, g_viewport_h)
+orthogonal_inline_limit :: proc(b: ^Box, available_h: f32 = -1) -> f32 {
+    limit := b.has_height ? b.height : (available_h >= 0 ? available_h : max(1, g_viewport_h))
     if b.has_height && b.box_sizing == .Border do limit = max(0, limit-b.padding[0]-b.padding[2]-bw_y(b))
+    if !b.has_height && available_h >= 0 do limit = max(0,limit-b.padding[0]-b.padding[2]-bw_y(b)-b.margin[0]-b.margin[2])
     return limit
+}
+
+// Available physical height is an orthogonal-flow constraint, not a definite
+// percentage basis. Keep it on the measurement call stack, never in used sizes.
+@(private="file")
+intrinsic_available_h :: proc(b: ^Box, inherited: f32) -> f32 {
+    if !b.has_height do return inherited
+    extra := b.padding[0]+b.padding[2]+bw_y(b)
+    h := b.box_sizing == .Border ? b.height : b.height+extra
+    return max(0,stretch_clamp(b,.Column,h,0)-extra)
 }
 
 emit_mask_image :: proc(pt: ^Painter, m: Mask_Image, img: ^Img, bx, by, bw, bh: f32, surface := im.Vec2{1e6,1e6}) {

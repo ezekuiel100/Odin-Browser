@@ -7,6 +7,26 @@ import "core:time"
 import dom "../dom"
 import html "../html"
 
+@(test)
+geometry_incremental_intrinsic_flexgrid_constraints :: proc(t: ^testing.T) {
+    doc := html.parse(`<body style="margin:0"><main id="scope"><div style="display:flex;width:100px"><div id="grid" style="display:grid;height:100px"><div id="vertical" style="writing-mode:vertical-rl;line-height:0"><span style="display:inline-block;width:50px;height:100px"></span><span style="display:inline-block;width:50px;height:100px"></span></div></div></div><div style="display:flex;flex-direction:column;width:100px;height:100px"><div id="item" style="height:300px"><div id="payload" style="height:20px"></div></div><div style="height:80px;flex:none"></div></div></main><footer><div style="height:10px"></div></footer></body>`)
+    defer dom.free_tree(doc)
+    tab := Tab{dom=doc,css_text=`#scope.on #grid{height:200px!important}#scope.on #payload{height:80px!important}`}
+    defer { free_layout(tab.layout); free_styles(tab.styles); tab_drop_rules(&tab); js_style_source_clear() }
+    restyle_tab(&tab,400,300); ensure_tab_geometry(tab.layout,400,300)
+    classes := [?]string{"on","","on",""}
+    for cls in classes {
+        gi_attr(gi_node(doc,"scope"),"class",cls)
+        restyle_tab(&tab,400,300); ensure_tab_geometry(tab.layout,400,300)
+        grid := gi_box(tab.layout,"grid"); item := gi_box(tab.layout,"item")
+        if testing.expect(t,grid != nil && item != nil) {
+            testing.expect_value(t,grid.w,cls == "on" ? f32(50) : 100)
+            testing.expect_value(t,item.h,cls == "on" ? f32(80) : 20)
+        }
+        gi_full(t,&tab)
+    }
+}
+
 @(private="file")
 gi_compare :: proc(t: ^testing.T, a, b: ^Box) {
     if !testing.expect(t,(a == nil) == (b == nil)) || a == nil do return
