@@ -83,17 +83,14 @@ m240_spec_not_e_has_sao_maximo :: proc(t: ^testing.T) {
 
 // ── o buraco do github: argumento que NÃO sabemos avaliar ───────────────────
 //
-// `:not(:focus)` não restringe nada que a gente saiba checar num render
-// estático, então a APROXIMAÇÃO de matching (ignorar a negação e deixar a regra
-// ativa) fica. Mas ignorar o argumento também zerava a ESPECIFICIDADE dele, e
-// isso não é aproximação — é erro puro: a spec conta o argumento tenha o motor
-// avaliado ou não.
+// Interaction arguments retain their specificity and their matching constraint.
+// In the static pass there is no focus, so :not(:focus) still matches.
 
 @(test)
 m240_spec_not_de_argumento_ignorado :: proc(t: ^testing.T) {
     checa(t, ".show-on-focus:not(:focus)", 20, "classe(10) + :not(:focus)(10)")
     checa(t, "a:not(:hover)", 11, "a(1) + :not(:hover)(10)")
-    // mistura: o argumento avaliável e o ignorado disputam o máximo
+    // Both arguments compete for maximum specificity.
     checa(t, ".x:not(:focus, #big)", 110, "classe(10) + máx(:focus=10, #big=100)")
 }
 
@@ -111,6 +108,6 @@ m240_not_ignorado_ainda_casa :: proc(t: ^testing.T) {
     tgt := sel.parts[len(sel.parts) - 1]
     testing.expect(t, !tgt.pseudo_only, "não pode virar casa-nada")
     testing.expect(t, !tgt.never, "não pode virar casa-nada")
-    testing.expect(t, len(tgt.nots) == 0, "o argumento segue não avaliado (aproximação)")
+    testing.expect(t, len(tgt.nots) == 1, "interaction argument is preserved")
     testing.expect_value(t, len(tgt.classes), 1)
 }

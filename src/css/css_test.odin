@@ -798,7 +798,7 @@ test_parse_not :: proc(t: ^testing.T) {
     c1 := rules[1].selectors[0].parts[0]
     testing.expect(t, len(c1.nots) == 2, ":not(a, b) com lista guarda os dois")
     c2 := rules[2].selectors[0].parts[0]
-    testing.expect(t, len(c2.nots) == 0, ":not(:hover) não suportado é ignorado (regra fica ativa)")
+    testing.expect(t, len(c2.nots) == 1, "interaction argument is preserved")
 }
 
 @(test)

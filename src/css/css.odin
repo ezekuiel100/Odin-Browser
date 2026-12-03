@@ -8,14 +8,8 @@ package css
 // estilo), listas separadas por vírgula, @media (min/max-width), @keyframes
 // e !important (via split_important, aplicado na cascata).
 //
-// Também suporta :not(X) e :is()/:where() com compostos simples (argumentos
-// não suportados, como :not(:hover) ou :is(div p), são aproximados de forma
-// segura: o :not ignora o argumento no MATCHING; o :is vira sempre-ativo).
-// ⚠️ "ignora no matching" nunca quis dizer "ignora na ESPECIFICIDADE" — a spec
-// conta o argumento tenha o motor sabido avaliá-lo ou não, e a aproximação só
-// vale para QUEM CASA. Ver `nots_spec`. E CSS nesting
-// (regras aninhadas com &, combinadores relativos e @media aninhado — os
-// seletores são combinados por tokens, agrupando listas e pais complexos).
+// :not() preserves arguments, including interaction states.
+// CSS nesting combines parent and child selectors by tokens.
 //
 // @import é resolvido ANTES do parse (append_css_with_imports na coleta de
 // CSS baixa e inlina as folhas); statements remanescentes são pulados aqui.
@@ -87,13 +81,7 @@ Compound :: struct {
     ors:     [dynamic]Selector, // :is(A, B): o elemento precisa casar ALGUM (seletores completos)
     has:     [dynamic]Has_Arg,  // :has(S): o elemento precisa TER algo casando S (relacional)
     ors_spec: int,              // contribuição de spec do :is (máx dos args; :where = 0)
-    // Contribuição de spec do :not/:has — o MÁXIMO dos argumentos (Selectors 4
-    // §17), não a soma, e contado mesmo para argumento que o matching IGNORA.
-    // ⚠️ separado de `nots`/`has` de propósito: `:not(:focus)` não entra em
-    // `nots` (não sabemos avaliar estado num casamento estático, e negar por ele
-    // esconderia a regra), mas a especificidade dele existe do mesmo jeito. Era
-    // esse zero que fazia `.show-on-focus:not(:focus)` do github valer 10 e
-    // perder para um utilitário de classe única.
+    // Maximum argument specificity, independent of matching state.
     nots_spec: int,
     has_spec:  int,
     is_unresolved: bool,        // :is()/:where() com argumento não avaliável (ver pseudo_only)
@@ -1533,7 +1521,7 @@ parse_compound :: proc(key: string) -> (Compound, bool) {
                     tgt := sel.parts[len(sel.parts) - 1]
                     safe := len(sel.parts) > 1 || tgt.tag != "" || tgt.id != "" ||
                             len(tgt.classes) > 0 || len(tgt.attrs) > 0 ||
-                            len(tgt.nth) > 0 || tgt.empty_req || tgt.defined_req || tgt.scope_req || tgt.never ||
+                            len(tgt.nth) > 0 || tgt.empty_req || tgt.defined_req || tgt.scope_req || tgt.never || (is_not && tgt.state != .None) ||
                             tgt.ui_states != {} || len(tgt.nots) > 0 || len(tgt.ors) > 0 || len(tgt.has) > 0 || tgt.dir_req != .None
                     if is_not && safe {
                         append(&out.nots, sel)

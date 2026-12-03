@@ -1504,11 +1504,7 @@ shadow_host_of :: proc(n: ^dompkg.Node) -> (^dompkg.Node, uintptr) {
 // trocando `:host` pelo próprio marcador. Preserva at-rules com bloco (@media etc.)
 // recursivamente, e regras sem seletor passam intactas.
 //
-// APROXIMAÇÃO conhecida: o prefixo é um combinador DESCENDENTE, então (a) regras do
-// componente também alcançam conteúdo projetado por <slot> (no DOM real só via
-// ::slotted) e (b) uma shadow root aninhada é descendente da externa, então regras da
-// externa podem alcançá-la. O vazamento GRAVE — regras do componente escapando para a
-// página — está fechado, que é o que importa para renderizar sem estragar o resto.
+// The prefix carries scope; matching checks the owning tree and boundaries.
 @(private)
 shadow_selector_parts :: proc(sel: string) -> []string {
     parts := make([dynamic]string, context.temp_allocator)
@@ -2168,6 +2164,13 @@ compute_node :: proc(n: ^dompkg.Node, inherit: Computed, vars: map[string]string
         }
 
         sp_t = style_prof_now()
+        // Keep the snapshot off the recursive style walk's stack, and only
+        // allocate it for elements with interaction-dependent candidates.
+        hover_base: ^Computed
+        if .Hover in node_passes {
+            hover_base = new(Computed, context.temp_allocator)
+            hover_base^ = comp
+        }
         apply_decls(&comp, merged, elem_vars, viewport_w, viewport_h, n, parent_style, ua)
         style_prof_add(.Apply, sp_t); sp_t = style_prof_now()
         if v, ok := merged["font-weight"]; ok {
@@ -2303,29 +2306,16 @@ compute_node :: proc(n: ^dompkg.Node, inherit: Computed, vars: map[string]string
         }
         defer delete(hov)
         defer style_prof_add(.Hover, sp_t)
-        if len(hov) > 0 {
-            hc := comp
-            // O transform do :hover SUBSTITUI o da base, não compõe com ele. Como
-            // `hc` nasce da cópia já transformada e o apply_decls ACUMULA (rot +=,
-            // sx *=), `.x{transform:rotate(45deg)} .x:hover{transform:rotate(45deg)
-            // scale(1.2)}` girava 90° no hover, e `:hover{transform:none}` não
-            // desfazia nada. Zera os campos e reaplica o grupo inteiro: do :hover
-            // o que ele declarou, da base o que ele não tocou (as quatro props
-            // caem nos mesmos campos, então são resolvidas juntas).
-            XF_PROPS :: [?]string{"transform", "translate", "rotate", "scale"}
-            hov_xf := false
-            for p in XF_PROPS do if p in hov { hov_xf = true; break }
-            if hov_xf {
-                for p in XF_PROPS {
-                    if p in hov do continue
-                    if v, ok := merged[p]; ok do hov[p] = v
-                }
-                transform_reset(&hc)
-            }
-            apply_decls(&hc, hov, elem_vars, viewport_w, viewport_h, n)
+        if .Hover in node_passes {
+            hc := hover_base^
+            hover_vars := vars_with_decls(vars, hov, noinh)
+            apply_decls(&hc, hov, hover_vars, viewport_w, viewport_h, n, parent_style, ua)
             comp.hover.active = true
             if hc.color != comp.color            { comp.hover.has_color    = true; comp.hover.color    = hc.color }
-            if hc.has_bg && (!comp.has_bg || hc.bg != comp.bg) { comp.hover.has_bg = true; comp.hover.bg = hc.bg }
+            if hc.has_bg != comp.has_bg || hc.bg != comp.bg {
+                comp.hover.has_bg = true
+                comp.hover.bg = hc.has_bg ? hc.bg : COLOR_TRANSPARENT
+            }
             if hc.has_border && hc.border_c[0] != comp.border_c[0] { comp.hover.has_border_c = true; comp.hover.border_c = hc.border_c[0] }
             if hc.opacity != comp.opacity        { comp.hover.has_opacity  = true; comp.hover.opacity  = hc.opacity }
             if hc.shadow_n != comp.shadow_n || hc.shadows != comp.shadows {
@@ -2619,8 +2609,21 @@ resolve_var :: proc(val: string, vars: map[string]string) -> string {
 Pass_Bit :: enum u8 { Plain, Before, After, First_Letter, Placeholder, Hover, Focus, Active, Unknown }
 Pass_Set :: bit_set[Pass_Bit; u16]
 
-// Em quais passes este seletor pode ser aceito? ESPELHA o predicado de
-// aceitação do collect_decls — se um mudar, o outro TEM de mudar junto.
+// Functional interaction constraints also require a hover cascade, including
+// negations that stop matching when the subject is hovered.
+@(private="file")
+selector_has_interaction :: proc(sel: csspkg.Selector) -> bool {
+    for p in sel.parts {
+        if p.state != .None do return true
+        for q in p.nots do if selector_has_interaction(q) do return true
+        for q in p.ors do if selector_has_interaction(q) do return true
+        for h in p.has do if selector_has_interaction(h.sel) do return true
+        for nth in p.nth do for q in nth.filter do if selector_has_interaction(q) do return true
+    }
+    return false
+}
+
+// Keep pass routing consistent with collect_decls.
 @(private="file")
 selector_passes :: proc(sel: csspkg.Selector) -> Pass_Set {
     if len(sel.parts) == 0 do return {}
@@ -2634,7 +2637,8 @@ selector_passes :: proc(sel: csspkg.Selector) -> Pass_Set {
             if sel.parts[i].state != .None do return {}
         }
         #partial switch last.pseudo {
-        case .None, .Other: return {.Plain} // Other (:nth/:not/…) entra no passe normal
+        case .None, .Other:
+            return selector_has_interaction(sel) ? Pass_Set{.Plain, .Hover} : Pass_Set{.Plain}
         case .Before:       return {.Before}
         case .After:        return {.After}
         case .FirstLetter:  return {.First_Letter}
@@ -3025,7 +3029,7 @@ collect_decls :: proc(n: ^dompkg.Node, rules: ^[dynamic]csspkg.Rule, candidates:
     for ri in candidates {
         if filter {
             m := masks[ri]
-            if pass not_in m && .Unknown not_in m do continue
+            if pass not_in m && .Unknown not_in m && !(state == .Hover && .Plain in m) do continue
         }
         rule := &rules[ri]
         vh_mq := g_viewport_h > 0 ? g_viewport_h : 720 // ver a nota no g_viewport_h
@@ -3046,7 +3050,7 @@ collect_decls :: proc(n: ^dompkg.Node, rules: ^[dynamic]csspkg.Rule, candidates:
             // estado (:hover/:focus/:active): só casa no pass do mesmo estado.
             // Assim regras :hover NÃO entram no estilo normal (antes vazavam
             // como se fossem sempre ativas).
-            if last.state != state do accept = false
+            if last.state != state && !(state == .Hover && last.state == .None) do accept = false
             // estado num compound ANCESTRAL (ex.: `.dropdown:hover .content` ou
             // `.dropdown:focus-within .content`): a regra só vale quando o ANCESTRAL
             // está no estado — nunca no render estático. Sem isto o estado só era
@@ -3058,7 +3062,7 @@ collect_decls :: proc(n: ^dompkg.Node, rules: ^[dynamic]csspkg.Rule, candidates:
             }
             if !accept do continue
             when STYLEPROF { sp_r := style_prof_now() }
-            sel_hit := selector_matches_node(sel, n)
+            sel_hit := selector_style_scope_matches(sel, n) && selector_matches_node(sel, n, nil, Selector_Interaction{n, state})
             when STYLEPROF { style_prof_rule(ri, sel, sp_r, sel_hit) }
             if sel_hit {
                 if !matched || csspkg.specificity_compare(sel.specificity, best) > 0 do best = sel.specificity
@@ -3106,7 +3110,7 @@ collect_decls :: proc(n: ^dompkg.Node, rules: ^[dynamic]csspkg.Rule, candidates:
 
     when STYLEPROF { style_prof_sub(0, sp_c); sp_c = style_prof_now() }
     // style="" inline: vence layers dentro da mesma importância (só no próprio elemento)
-    if style, ok := n.attrs["style"]; ok && want == .None && state == .None {
+    if style, ok := n.attrs["style"]; ok && want == .None && (state == .None || state == .Hover) {
         decl_order: []csspkg.Decl_Position
         inline := csspkg.parse_decls(style, context.temp_allocator, &decl_order)
         for d in decl_order {
@@ -7289,7 +7293,7 @@ relational_matches :: proc(root: ^dompkg.Node, selectors: []csspkg.Selector) -> 
     walk :: proc(n: ^dompkg.Node, selectors: []csspkg.Selector, out: ^map[Relational_Match]bool) {
         if n.kind == .Element {
             for sel, i in selectors {
-                if selector_matches_node(sel, n) do out[Relational_Match{n, i}] = true
+                if selector_style_scope_matches(sel, n) && selector_matches_node(sel, n) do out[Relational_Match{n, i}] = true
             }
         }
         for child in n.children do walk(child, selectors, out)
@@ -7298,43 +7302,71 @@ relational_matches :: proc(root: ^dompkg.Node, selectors: []csspkg.Selector) -> 
     return out
 }
 
+Selector_Interaction :: struct {
+    node: ^dompkg.Node,
+    state: csspkg.Element_State,
+}
+
+// Slot assignments preserve light-tree ownership. Only :host can select the host.
+selector_style_scope_matches :: proc(sel: csspkg.Selector, n: ^dompkg.Node) -> bool {
+    if len(sel.parts) == 0 do return false
+    host, _ := shadow_host_of(n)
+    for a in sel.parts[0].attrs {
+        if a.name != "data-shadow-scope" do continue
+        if a.op != .Equals do return false
+        if len(sel.parts) == 1 && shadow_root_child(n) != nil {
+            if a.val == n.attrs["data-shadow-scope"] do return true
+        }
+        return host != nil && a.val == host.attrs["data-shadow-scope"]
+    }
+    return host == nil
+}
+
+shadow_host_compound :: proc(c: csspkg.Compound) -> bool {
+    for a in c.attrs do if a.name == "data-shadow-scope" && a.op == .Equals do return true
+    return false
+}
+
 // Match a complex selector by walking its ancestor/sibling chain.
 @(private="file")
-selector_matches_node :: proc(sel: csspkg.Selector, n: ^dompkg.Node, scope0: ^dompkg.Node = nil) -> bool {
+selector_matches_node :: proc(sel: csspkg.Selector, n: ^dompkg.Node, scope0: ^dompkg.Node = nil, interaction: Selector_Interaction = {}) -> bool {
     scope := scope0
     np := len(sel.parts)
     if np == 0 do return false
     // alvo (composto mais à direita) casa contra o próprio nó
-    if !compound_matches_node(sel.parts[np - 1], n, scope) do return false
-    return match_left(sel, np - 2, n, scope)
+    if !compound_matches_node(sel.parts[np - 1], n, scope, interaction) do return false
+    return match_left(sel, np - 2, n, scope, interaction)
 }
 
 // Casa parts[pi] (e o resto da cadeia à esquerda) em relação ao nó à direita já
 // casado. Descendant/Sibling tentam todos os candidatos (backtracking).
 @(private="file")
-match_left :: proc(sel: csspkg.Selector, pi: int, right: ^dompkg.Node, scope: ^dompkg.Node = nil) -> bool {
+match_left :: proc(sel: csspkg.Selector, pi: int, right: ^dompkg.Node, scope: ^dompkg.Node = nil, interaction: Selector_Interaction = {}) -> bool {
     if pi < 0 do return true
     switch sel.combs[pi] {
     case .Child:
         p := right.parent
-        // Scoped :host > selectors cross the synthetic shadow-root node.
         if p != nil && p.tag == "#shadow" {
-            for a in sel.parts[pi].attrs {
-                if a.name == "data-shadow-scope" { p = p.parent; break }
-            }
+            if pi != 0 || !shadow_host_compound(sel.parts[pi]) do return false
+            p = p.parent
         }
-        return p != nil && compound_matches_node(sel.parts[pi], p, scope) && match_left(sel, pi - 1, p, scope)
+        return p != nil && compound_matches_node(sel.parts[pi], p, scope, interaction) && match_left(sel, pi - 1, p, scope, interaction)
     case .Descendant:
         for a := right.parent; a != nil; a = a.parent {
-            if compound_matches_node(sel.parts[pi], a, scope) && match_left(sel, pi - 1, a, scope) do return true
+            if a.tag == "#shadow" {
+                host := a.parent
+                return pi == 0 && shadow_host_compound(sel.parts[pi]) &&
+                       host != nil && compound_matches_node(sel.parts[pi], host, scope, interaction)
+            }
+            if compound_matches_node(sel.parts[pi], a, scope, interaction) && match_left(sel, pi - 1, a, scope, interaction) do return true
         }
         return false
     case .Adjacent: // '+': irmão elemento imediatamente anterior
         s := prev_elem_sibling(right)
-        return s != nil && compound_matches_node(sel.parts[pi], s, scope) && match_left(sel, pi - 1, s, scope)
+        return s != nil && compound_matches_node(sel.parts[pi], s, scope, interaction) && match_left(sel, pi - 1, s, scope, interaction)
     case .Sibling: // '~': qualquer irmão elemento anterior
         for s := prev_elem_sibling(right); s != nil; s = prev_elem_sibling(s) {
-            if compound_matches_node(sel.parts[pi], s, scope) && match_left(sel, pi - 1, s, scope) do return true
+            if compound_matches_node(sel.parts[pi], s, scope, interaction) && match_left(sel, pi - 1, s, scope, interaction) do return true
         }
         return false
     }
@@ -7421,7 +7453,7 @@ is_ltr_rune :: proc(r: rune) -> bool {
 }
 
 @(private="file")
-compound_matches_node :: proc(c: csspkg.Compound, n: ^dompkg.Node, scope: ^dompkg.Node = nil) -> bool {
+compound_matches_node :: proc(c: csspkg.Compound, n: ^dompkg.Node, scope: ^dompkg.Node = nil, interaction: Selector_Interaction = {}) -> bool {
     if n == nil || n.kind != .Element do return false
     // ── Caminho QUENTE do motor inteiro ──────────────────────────────────────
     // Esta proc roda uma vez por COMPOSTO, por regra candidata, por nó, por
@@ -7441,6 +7473,7 @@ compound_matches_node :: proc(c: csspkg.Compound, n: ^dompkg.Node, scope: ^dompk
     // A duplicação dos testes de tag/id com csspkg.compound_matches é
     // deliberada: a versão do pacote css continua correta sozinha (é o que os
     // testes de css_test.odin exercitam), aqui eles são só um pré-filtro.
+    if c.state != .None && (n != interaction.node || c.state != interaction.state) do return false
     if c.scope_req {
         if scope != nil { if n != scope do return false
         } else {
@@ -7458,7 +7491,7 @@ compound_matches_node :: proc(c: csspkg.Compound, n: ^dompkg.Node, scope: ^dompk
     classes: []string
     if len(c.classes) > 0 do classes = node_classes_into(n, cls_buf[:])
     if !csspkg.compound_matches(c, n.tag, classes, id, n.attrs) do return false
-    for nth in c.nth do if !structural_matches(nth, n, scope) do return false
+    for nth in c.nth do if !structural_matches(nth, n, scope, interaction) do return false
     if c.empty_req && !node_is_empty(n) do return false
     if c.defined_req && !dompkg.is_defined_element(n) do return false
     if c.dir_req != .None { // :dir(ltr)/:dir(rtl)
@@ -7470,12 +7503,12 @@ compound_matches_node :: proc(c: csspkg.Compound, n: ^dompkg.Node, scope: ^dompk
         }
     }
     for ns in c.nots { // :not(X): o nó não pode casar nenhum seletor X
-        if selector_matches_node(ns, n, scope) do return false
+        if selector_matches_node(ns, n, scope, interaction) do return false
     }
     if len(c.ors) > 0 { // :is(A, B): precisa casar algum dos seletores (completos)
         any_match := false
         for os, i in c.ors {
-            if !any_match do any_match = selector_matches_node(os, n, scope)
+            if !any_match do any_match = selector_matches_node(os, n, scope, interaction)
             if os.or_group_end || i == len(c.ors)-1 {
                 if !any_match do return false
                 any_match = false
@@ -7484,7 +7517,7 @@ compound_matches_node :: proc(c: csspkg.Compound, n: ^dompkg.Node, scope: ^dompk
     }
     has_group_match := false
     for h, i in c.has { // OR dentro de uma chamada; AND entre chamadas de :has().
-        if !has_group_match do has_group_match = has_matches(n, h.lead, h.sel, scope)
+        if !has_group_match do has_group_match = has_matches(n, h.lead, h.sel, scope, interaction)
         if h.group_end || i == len(c.has) - 1 {
             if !has_group_match do return false
             has_group_match = false
@@ -7513,26 +7546,26 @@ next_elem_sibling :: proc(n: ^dompkg.Node) -> ^dompkg.Node {
 // esquerda p/ a direita: parte do escopo, encontra candidatos p/ parts[0], e
 // segue a cadeia até o alvo.
 @(private="file")
-has_matches :: proc(anchor: ^dompkg.Node, lead: csspkg.Combinator, sel: csspkg.Selector, scope: ^dompkg.Node) -> bool {
-    return has_reach(anchor, lead, sel, 0, scope)
+has_matches :: proc(anchor: ^dompkg.Node, lead: csspkg.Combinator, sel: csspkg.Selector, scope: ^dompkg.Node, interaction: Selector_Interaction = {}) -> bool {
+    return has_reach(anchor, lead, sel, 0, scope, interaction)
 }
 
 @(private="file")
-has_reach :: proc(from: ^dompkg.Node, comb: csspkg.Combinator, sel: csspkg.Selector, idx: int, scope: ^dompkg.Node) -> bool {
+has_reach :: proc(from: ^dompkg.Node, comb: csspkg.Combinator, sel: csspkg.Selector, idx: int, scope: ^dompkg.Node, interaction: Selector_Interaction = {}) -> bool {
     switch comb {
     case .Child:
-        for c in from.children do if c.kind == .Element && has_try(c, sel, idx, scope) do return true
+        for c in from.children do if c.kind == .Element && !is_pseudo_node(c) && has_try(c, sel, idx, scope, interaction) do return true
     case .Descendant:
         for c in from.children {
-            if c.kind != .Element do continue
-            if has_try(c, sel, idx, scope) do return true
-            if has_reach(c, .Descendant, sel, idx, scope) do return true // desce mais fundo
+            if c.kind != .Element || is_pseudo_node(c) do continue
+            if has_try(c, sel, idx, scope, interaction) do return true
+            if has_reach(c, .Descendant, sel, idx, scope, interaction) do return true // desce mais fundo
         }
     case .Adjacent:
-        if s := next_elem_sibling(from); s != nil do return has_try(s, sel, idx, scope)
+        if s := next_elem_sibling(from); s != nil do return has_try(s, sel, idx, scope, interaction)
     case .Sibling:
         for s := next_elem_sibling(from); s != nil; s = next_elem_sibling(s) {
-            if has_try(s, sel, idx, scope) do return true
+            if has_try(s, sel, idx, scope, interaction) do return true
         }
     }
     return false
@@ -7541,27 +7574,27 @@ has_reach :: proc(from: ^dompkg.Node, comb: csspkg.Combinator, sel: csspkg.Selec
 // Testa o candidato contra parts[idx] e, se casar e não for o alvo, segue a
 // cadeia interna de S via o próximo combinador.
 @(private="file")
-has_try :: proc(cand: ^dompkg.Node, sel: csspkg.Selector, idx: int, scope: ^dompkg.Node) -> bool {
-    if !compound_matches_node(sel.parts[idx], cand, scope) do return false
+has_try :: proc(cand: ^dompkg.Node, sel: csspkg.Selector, idx: int, scope: ^dompkg.Node, interaction: Selector_Interaction = {}) -> bool {
+    if !compound_matches_node(sel.parts[idx], cand, scope, interaction) do return false
     if idx == len(sel.parts) - 1 do return true
-    return has_reach(cand, sel.combs[idx], sel, idx + 1, scope)
+    return has_reach(cand, sel.combs[idx], sel, idx + 1, scope, interaction)
 }
 
 // Avalia a pseudo-classe estrutural (:first-child/:nth-child/…) contra a
 // posição do nó entre os irmãos ELEMENTO do pai (1-based; *-of-type conta só
 // irmãos com a mesma tag).
 @(private="file")
-structural_matches :: proc(c: csspkg.Nth_Constraint, n: ^dompkg.Node, scope: ^dompkg.Node) -> bool {
+structural_matches :: proc(c: csspkg.Nth_Constraint, n: ^dompkg.Node, scope: ^dompkg.Node, interaction: Selector_Interaction = {}) -> bool {
     p := n.parent
     if p == nil do return false
     of_type := c.kind == .Of_Type || c.kind == .Last_Of_Type || c.kind == .Only_Of_Type
     idx, total := 0, 0
     for ch in p.children {
-        if ch.kind != .Element do continue
+        if ch.kind != .Element || is_pseudo_node(ch) do continue
         if of_type && ch.tag != n.tag do continue
         if len(c.filter)>0 {
             matched := false
-            for sel in c.filter do if selector_matches_node(sel, ch, scope) { matched=true; break }
+            for sel in c.filter do if selector_matches_node(sel, ch, scope, interaction) { matched=true; break }
             if !matched do continue
         }
         total += 1
