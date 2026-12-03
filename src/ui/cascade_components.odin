@@ -490,7 +490,10 @@ cascade_background :: proc(prop,value: string,names: []string) -> []string {
         if len(size)>0 do vals[mask ? 1 : 2]=strings.join(size[:]," ",context.temp_allocator)
         if len(position)>0 do vals[mask ? 2 : 3]=strings.join(position[:]," ",context.temp_allocator)
         if len(repeat)>0 do vals[mask ? 3 : 4]=strings.join(repeat[:]," ",context.temp_allocator)
-        if len(boxes)>0 { vals[5]=boxes[0]; vals[6]=boxes[min(1,len(boxes)-1)] }
+        if len(boxes)>0 {
+            if mask && boxes[0]=="no-clip" { vals[6]="no-clip"; if len(boxes)>1 do vals[5]=boxes[1] }
+            else { vals[5]=boxes[0]; vals[6]=boxes[min(1,len(boxes)-1)] }
+        }
         for val,i in vals {
             // Background color belongs only to the last layer.
             if !mask && i==0 do clear(&lists[i])
@@ -548,7 +551,7 @@ cascade_border_image :: proc(value: string) -> []string {
         for p in split_top_level(group) {
             lp:=strings.to_lower(p,context.temp_allocator)
             if css_value_keyword(lp,"stretch repeat round space") { append(&repeat,lp) }
-            else if i==0 && css_value_image(lp) { vals[0]=p }
+            else if css_value_image(lp) { vals[0]=p }
             else { append(&keep,p) }
         }
         if len(keep)>0 && i<3 do vals[1+i]=strings.join(keep[:]," ",context.temp_allocator)

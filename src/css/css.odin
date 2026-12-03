@@ -176,6 +176,7 @@ Rule :: struct {
     // ancestral. Marcado aqui — e não num registro global — para não haver estado
     // de parse com tempo de vida próprio: a Rule já é possuída e liberada.
     reg_noinherit: bool,
+    reg_syntax: string,
 }
 
 // Condição de um bloco @container, propagada pelo parse_block.
@@ -577,37 +578,29 @@ emit_style_rule :: proc(sel_text, decl_text: string, rules: ^[dynamic]Rule, orde
     }
 }
 
-// `@property --nome { … initial-value: V }` vira a regra SINTÉTICA `:root{--nome:V}`
-// com prioridade LAYER_REGISTERED (abaixo de tudo), então ela só decide onde ninguém
-// declarou — que é o efeito observável de um valor inicial registrado.
-//
-// Por que importa: o **Tailwind v4 declara `--tw-translate-x/y/z`, `--tw-scale-*` e
-// `--tw-skew-*` SÓ aqui**, e depois escreve `translate: var(--tw-translate-x)
-// var(--tw-translate-y)`. Sem registro, metade das variáveis não resolvia e a
-// declaração inteira era descartada: NENHUMA utilidade de transform do site
-// funcionava (`hover:-translate-y-1`, `group-hover:scale-105`, …).
-//
-// ⚠️ DEGRADAÇÕES (cada uma com teste dizendo qual é):
-//   • `inherits: false` NÃO é honrado — a variável entra na raiz e herda pela árvore
-//     toda, então um descendente enxerga o valor do ANCESTRAL onde deveria ver o
-//     inicial. O caso que importa (ninguém declarou ⇒ use o inicial) fica correto.
-//   • `syntax` não é validado: um valor que não casa o tipo declarado deveria tornar
-//     a declaração inválida, e aqui passa.
-//   • sem `initial-value` não registramos nada (a spec exige o descritor p/ syntax
-//     não-universal; com `syntax:"*"` o inicial é o valor garantido-inválido, que é
-//     justamente o que já acontece quando a variável não existe).
+// Validated registrations retain their syntax alongside the synthetic initial
+// rule. The style pass installs defaults and validates computed custom values
+// before resolving dependent properties. The last registration wins.
 @(private = "file")
 register_property :: proc(name: string, body: string, rules: ^[dynamic]Rule, order: ^int, media: Media, cq: Container_Q) {
-    if !strings.has_prefix(name, "--") do return
+    if !variable_name_valid(name) do return
     d := parse_decls(body, context.temp_allocator)
+    syntax, has_syntax := d["syntax"]
+    syntax = strings.trim_space(syntax)
+    if !has_syntax || len(syntax)<2 || (syntax[0]!='"' && syntax[0]!='\'') || syntax[len(syntax)-1]!=syntax[0] do return
+    syntax = strings.trim_space(declaration_text(syntax[1:len(syntax)-1]))
+    if !property_syntax_valid(syntax) do return
+    inherits, has_inherits := d["inherits"]
+    if !has_inherits || (!strings.equal_fold(inherits,"true") && !strings.equal_fold(inherits,"false")) do return
     init, ok := d["initial-value"]
-    if !ok do return
-    // `inherits` é obrigatório na spec; ausente, assumimos `true` (o comportamento
-    // natural de custom property) em vez de descartar o registro.
-    noinherit := false
-    if iv, k := d["inherits"]; k {
-        noinherit = strings.equal_fold(strings.trim_space(iv), "false")
+    if !ok {
+        if syntax!="*" do return
+        init=VARIABLE_INVALID
+    } else if syntax!="*" {
+        if g_property_type_valid!=nil && !property_value_matches(syntax,init) do return
+        if !property_initial_independent(init) do return
     }
+    noinherit := strings.equal_fold(inherits,"false")
     sels := parse_selector_list(":root")
     if len(sels) == 0 do return
     decls := make(map[string]string)
@@ -635,6 +628,7 @@ register_property :: proc(name: string, body: string, rules: ^[dynamic]Rule, ord
         cq_min         = cq.min,
         cq_max         = cq.max,
         reg_noinherit  = noinherit,
+        reg_syntax     = strings.clone(syntax),
     })
 }
 
@@ -3435,6 +3429,7 @@ free_rules :: proc(rules: ^[dynamic]Rule) {
         delete(r.decls)
         delete(r.decl_order)
         delete(r.cq_name)
+        delete(r.reg_syntax)
         free_container_queries(r.cq_queries)
     }
     delete(rules^)

@@ -98,6 +98,7 @@ Variable_Resolver :: struct {
     state: map[string]u8,
     cyclic: map[string]bool,
     stack: [dynamic]string,
+    validate: proc(name,value: string) -> string,
 }
 
 @(private="file")
@@ -136,6 +137,7 @@ compute_variable :: proc(r: ^Variable_Resolver, name: string) {
     }
     resolved, ok := substitute_vars(value, r.computed)
     if !ok || r.cyclic[name] || strings.equal_fold(strings.trim_space(value), "initial") do resolved = VARIABLE_INVALID
+    if r.validate!=nil && !strings.equal_fold(strings.trim_space(value),"initial") do resolved=r.validate(name,resolved)
     r.computed[name] = resolved
     r.state[name] = 2
     resize(&r.stack, len(r.stack)-1)
@@ -143,9 +145,10 @@ compute_variable :: proc(r: ^Variable_Resolver, name: string) {
 
 // `inherited` is immutable and already computed. Only declarations from this
 // element form a dependency graph: descendants cannot rebind a parent's var().
-compute_custom_properties :: proc(declarations: map[string]string, inherited: map[string]string = nil) -> map[string]string {
+compute_custom_properties :: proc(declarations: map[string]string, inherited: map[string]string = nil, validate: proc(name,value: string) -> string = nil) -> map[string]string {
     r := Variable_Resolver{
         raw = declarations,
+        validate = validate,
         computed = make(map[string]string, len(inherited)+len(declarations), context.temp_allocator),
         state = make(map[string]u8, context.temp_allocator),
         cyclic = make(map[string]bool, context.temp_allocator),

@@ -25,6 +25,7 @@ css_value_valid :: proc(raw_prop, value: string) -> (valid, checked: bool) {
     if prop == "font" do return css_value_font(v), true
     if prop == "font-family" do return css_value_font_family(v), true
     if valid, checked := css_value_logical(prop, v); checked do return valid, true
+    if valid, checked := css_value_remaining(prop, v); checked do return valid, true
     if valid, checked := css_value_grid(prop, v); checked do return valid, true
     if valid, checked := css_value_effects(prop, v); checked do return valid, true
     if valid, checked := css_value_family(prop, v); checked do return valid, true
@@ -234,7 +235,9 @@ css_value_balanced :: proc(v: string) -> bool {
 
 css_number :: proc(v: string) -> (f64, bool) {
     if v == "" do return 0, false
-    if csspkg.scan_number_end(v, 0, true) != len(v) do return 0, false
+    l:=csspkg.Tokenizer{source=v}
+    token:=csspkg.next_value_token(&l)
+    if token.kind!=.Number || token.end!=len(v) do return 0,false
     return strconv.parse_f64(v)
 }
 
@@ -267,6 +270,7 @@ css_declaration_valid :: proc(prop, value: string) -> bool {
 @(init)
 install_css_value_validation :: proc "contextless" () {
     csspkg.g_value_valid = css_declaration_valid
+    csspkg.g_property_type_valid = css_registered_type
     jspkg.g_css_value_valid = css_declaration_valid
     jspkg.g_css_condition_supports = csspkg.supports_condition
 }

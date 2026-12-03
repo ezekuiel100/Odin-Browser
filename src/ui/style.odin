@@ -1640,10 +1640,23 @@ compute_styles :: proc(root: ^dompkg.Node, rules: ^[dynamic]csspkg.Rule, viewpor
     // descendente que não declarou a propriedade. Lista vazia (o caso de quase
     // todo site) ⇒ custo ZERO no laço por nó.
     noinh := make([dynamic]Noinherit_Prop, context.temp_allocator)
+    previous_registrations:=g_registered_values
+    g_registered_values=make(map[string]Registered_Value,context.temp_allocator)
+    defer g_registered_values=previous_registrations
+    for &r in rules {
+        if r.reg_syntax=="" do continue
+        if !csspkg.media_matches(r,viewport_w,viewport_h,g_prefers_dark) do continue
+        for name,init in r.decls {
+            g_registered_values[name]={r.reg_syntax,init,!r.reg_noinherit}
+            root_vars[name]=init
+        }
+    }
     for &r in rules {
         if !r.reg_noinherit do continue
+        if !csspkg.media_matches(r,viewport_w,viewport_h,g_prefers_dark) do continue
         for name, init in r.decls do if strings.has_prefix(name, "--") {
-            append(&noinh, Noinherit_Prop{name, init})
+            reg:=g_registered_values[name]
+            if !reg.inherits && reg.initial==init do append(&noinh, Noinherit_Prop{name, init})
         }
     }
     when STYLEPROF { sp_total := style_prof_now() }
@@ -2560,6 +2573,7 @@ vars_with_decls :: proc(vars: map[string]string, merged: map[string]string, noin
     when STYLEPROF { g_style_prof.clones += 1; g_style_prof.clone_entries += len(vars) }
     for p in pairs {
         value := p.v
+        if reg,registered:=g_registered_values[p.k]; registered && reg.initial!=csspkg.VARIABLE_INVALID && strings.equal_fold(value,"initial") do value=reg.initial
         if strings.equal_fold(value, "inherit") || strings.equal_fold(value, "unset") || strings.equal_fold(value, "revert") {
             inherited, found := vars[p.k]
             value = found ? inherited : csspkg.VARIABLE_INVALID
@@ -2569,7 +2583,10 @@ vars_with_decls :: proc(vars: map[string]string, merged: map[string]string, noin
         }
         local[p.k] = value
     }
-    out := csspkg.compute_custom_properties(local, vars)
+    previous_parent:=g_registered_parent
+    g_registered_parent=vars
+    out := csspkg.compute_custom_properties(local, vars, css_registered_validate)
+    g_registered_parent=previous_parent
     g_vars_memo[key] = out
     return out
 }

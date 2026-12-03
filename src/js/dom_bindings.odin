@@ -3732,6 +3732,7 @@ append_decl :: proc(sb: ^strings.Builder, k, v: string) {
 // Valor da propriedade kebab `prop` no atributo style="" (ou "" se ausente).
 @(private = "file")
 inline_style_get :: proc(node: ^dom.Node, prop: string) -> string {
+    if g_cssom_get!=nil { value,_:=g_cssom_get(node.attrs["style"],style_property_name(prop)); return value }
     decls := csspkg.parse_decls(node.attrs["style"], context.temp_allocator)
     value, _ := csspkg.split_important(decls[style_property_name(prop)])
     return value
@@ -3747,6 +3748,9 @@ style_property_name :: proc(prop: string) -> string {
 // style="", preservando as demais declarações na ordem. Reescreve o atributo.
 @(private = "file")
 inline_style_set :: proc(vm: ^Interp, node: ^dom.Node, prop: string, val: string) {
+    if g_cssom_set!=nil {
+        if source,changed:=g_cssom_set(node.attrs["style"],prop,val); changed { set_attr_str(vm,node,"style",source); return }
+    }
     sb: strings.Builder
     strings.builder_init(&sb)
     defer strings.builder_destroy(&sb)
@@ -3852,6 +3856,7 @@ style_get_priority :: proc(vm: ^Interp, this: Value, args: []Value) -> Value {
     if node == nil || len(args) < 1 do return own_str(vm, "")
     prop, ok := args[0].(string)
     if !ok do return own_str(vm, "")
+    if g_cssom_get!=nil { _,important:=g_cssom_get(node.attrs["style"],style_property_name(prop)); return own_str(vm,important ? "important" : "") }
     decls := csspkg.parse_decls(node.attrs["style"], context.temp_allocator)
     _, important := csspkg.split_important(decls[style_property_name(prop)])
     return own_str(vm, important ? "important" : "")
