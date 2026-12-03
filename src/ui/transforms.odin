@@ -390,6 +390,8 @@ x_preserves :: proc(b:^Box) -> bool {
 // Retain a homography for the local border plane, rather than its bounding box:
 // a rotated box must not catch clicks in the empty corners of that bounding box.
 x_geometry_tree :: proc(root:^Box, ox,oy,sx,sy:f32) {
+    scroll_snap_tree(root)
+    sticky_geometry_tree(root,sx,sy,g_viewport_w,g_viewport_h)
     identity:matrix[4,4]f64=1
     x_geometry_rec(root,ox,oy,sx,sy,identity)
 }
@@ -398,10 +400,8 @@ x_geometry_rec :: proc(b:^Box,ox,oy,sx,sy:f32,parent:matrix[4,4]f64) {
     dx,dy:=animation_translation_delta(b)
     xx,yy:=ox+b.rel_dx+dx,oy+b.rel_dy+dy
     if b.pos==.Fixed { xx+=sx; yy+=sy }
-    else if b.pos==.Sticky && b.inset_has[0] && !b.inset_pct[0] {
-        d:=sy+b.inset[0]-(b.y+yy)
-        if d>0 do yy+=min(d,b.sticky_max_dy)
-    }
+    else if b.pos==.Sticky { xx+=b.sticky_shift[0]; yy+=b.sticky_shift[1] }
+
     target:=b.xform
     if b.x_hovered && b.hover.has_transform do target=b.hover.xform
     m:=x_resolve(target,b.w,b.h)

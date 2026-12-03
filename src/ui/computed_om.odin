@@ -163,10 +163,8 @@ pinned_oy :: proc(r: Box_Ref) -> f32 {
         // a spec. Sem isto, um cabeçalho fixo reportaria posição negativa ao rolar.
         return r.oy + g_js_scroll_y
     }
-    if b.pos == .Sticky && b.inset_has[0] && !b.inset_pct[0] {
-        dy := g_js_scroll_y + b.inset[0] - (b.y + r.oy)
-        if dy > 0 do return r.oy + min(dy, b.sticky_max_dy)
-    }
+    if b.pos == .Sticky do return r.oy + b.sticky_shift[1]
+
     return r.oy
 }
 

@@ -290,6 +290,19 @@ Box :: struct {
     cursor: Cursor_Kind,
     accent_color: u32, has_accent: bool, // accent-color de checkbox/radio marcado
     scroll_smooth: bool,   // scroll-behavior:smooth (âncoras animam)
+    snap_margin, snap_padding, snap_padding_pct: [4]f32,
+    snap_axis: Snap_Axis,
+    snap_strictness: Snap_Strictness,
+    snap_align: [2]Snap_Align,
+    snap_stop: bool,
+    snap_targets: [2]^Box,
+    snap_last: [2]f32,
+    snap_initialized: bool,
+    snap_previous: [2]^dompkg.Node,
+    snap_viewport: bool,
+    viewport_owner: bool,
+    viewport_scroll, viewport_limit: [2]f32,
+    sticky_shift: [2]f32,
     scroll_margin_top:  f32, // desloca o alvo do scroll de âncora (compensa header fixo)
     scroll_padding_top: f32, // recuo do topo do container de scroll (raiz → scroll de página)
     overscroll_contain: bool, // overscroll-behavior contain/none — não encadeia a roda ao pai/página
@@ -2498,6 +2511,9 @@ apply_box :: proc(b: ^Box, comp: Computed, base: string = "") {
     b.mask_grad      = comp.mask_grad
     b.mask_image = comp.mask_image
     if comp.mask_image.url != "" do b.mask_image.url = netpkg.resolve_url(base, comp.mask_image.url, context.allocator)
+    b.snap_margin=comp.snap_margin; b.snap_padding=comp.snap_padding; b.snap_padding_pct=comp.snap_padding_pct
+    b.snap_axis=comp.snap_axis; b.snap_strictness=comp.snap_strictness
+    b.snap_align=comp.snap_align; b.snap_stop=comp.snap_stop
     b.scroll_margin_top  = comp.scroll_margin_top
     b.scroll_padding_top = comp.scroll_padding_top
     b.overscroll_contain = comp.overscroll_contain
@@ -9947,9 +9963,8 @@ paint_box :: proc(pt: ^Painter, s: ^State, b: ^Box, ox, oy: f32, opa: f32 = 1.0,
     if b.pos == .Fixed {
         ox2 += im.GetScrollX() // a página também rola na horizontal
         oy2 += im.GetScrollY()
-    } else if b.pos == .Sticky && b.inset_has[0] && !b.inset_pct[0] {
-        dy := im.GetScrollY() + b.inset[0] - (b.y + oy2)
-        if dy > 0 do oy2 += min(dy, b.sticky_max_dy)
+    } else if b.pos == .Sticky {
+        ox2 += b.sticky_shift[0]; oy2 += b.sticky_shift[1]
     }
 
     im.SetCursorPos({b.x + ox2, b.y + oy2})
@@ -10015,6 +10030,7 @@ paint_box :: proc(pt: ^Painter, s: ^State, b: ^Box, ox, oy: f32, opa: f32 = 1.0,
         vy, cy := wheel_container_step(&b.wheel[1], b.scroll_y, b.scroll_max, dy, io.DeltaTime, b.overscroll_contain)
         vx, cx := wheel_container_step(&b.wheel[0], b.scroll_x, b.scroll_max_x, dx, io.DeltaTime, b.overscroll_contain)
         b.scroll_y = vy; b.scroll_x = vx
+        scroll_snap_resolve(b)
         if cy do io.MouseWheel = 0
         if cx do io.MouseWheelH = 0
     }

@@ -270,3 +270,142 @@ cq_root_line_height_units :: proc(t: ^testing.T) {
     testing.expect_value(t,c.width,80)
     testing.expect_value(t,c.height,60)
 }
+
+@(test)
+cq_style_computed_properties_and_shorthands :: proc(t:^testing.T) {
+    base:=`article{color:rgb(255,0,0);font-size:20px;margin:1px 2px 3px 4px;opacity:.5;width:100px} #target{width:10px}`
+    for condition in ([]string{`style(color:red)`,`style(font-size:20px)`,`style(margin:1px 2px 3px 4px)`,
+        `style(width:5em)`,`style(opacity:.5)`,`style(opacity)`,`style((color:red) and (not (opacity:1)))`}) {
+        c:=cq_test_compute(strings.concatenate({base,`@container `,condition,`{#target{width:90px}}`},context.temp_allocator))
+        testing.expectf(t,c.width==90,"%s produced %v",condition,c.width)
+    }
+    for condition in ([]string{`style(color:blue)`,`style(margin:1px)`,`style(opacity:revert)`, `style(opacity:revert-layer)`}) {
+        c:=cq_test_compute(strings.concatenate({base,`@container `,condition,`{#target{width:90px}}`},context.temp_allocator))
+        testing.expectf(t,c.width==10,"%s produced %v",condition,c.width)
+    }
+    c:=cq_test_compute(`#target{width:10px} @container style(opacity){#target{width:90px}}`)
+    testing.expect_value(t,c.width,10)
+}
+
+@(test)
+cq_style_registered_values_compute_before_comparison :: proc(t:^testing.T) {
+    base:=`@property --distance{syntax:"<length>";inherits:true;initial-value:96px}
+        @property --tint{syntax:"<color>";inherits:true;initial-value:red}
+        @property --delay{syntax:"<time>";inherits:true;initial-value:1s}
+        #target{width:10px}`
+    for condition in ([]string{`style(--distance:1in)`,`style(--tint:rgb(255,0,0))`,`style(--delay:1000ms)`,
+        `not style(--distance)`,`style(--distance:initial)`}) {
+        c:=cq_test_compute(strings.concatenate({base,`@container `,condition,`{#target{width:90px}}`},context.temp_allocator))
+        testing.expectf(t,c.width==90,"%s produced %v",condition,c.width)
+    }
+}
+
+@(test)
+cq_sticky_physical_edges_share_geometry :: proc(t:^testing.T) {
+    scroller:=Box{w=100,h=100,content_w=100,overflow_hidden=true,overflow_scroll=true,scroll_max=200,scroll_max_x=200,scroll_x=50,scroll_y=50}
+    top:=Box{pos=.Sticky,w=20,h=20,inset_has={true,false,false,false}}
+    left:=Box{pos=.Sticky,w=20,h=20,inset_has={false,false,false,true}}
+    bottom:=Box{pos=.Sticky,y=250,w=20,h=20,inset_has={false,false,true,false}}
+    right:=Box{pos=.Sticky,x=250,w=20,h=20,inset_has={false,true,false,false}}
+    scroller.children=make([dynamic]^Box,context.temp_allocator)
+    append(&scroller.children,&top,&left,&bottom,&right)
+    sticky_geometry_tree(&scroller,0,0,100,100)
+    testing.expect_value(t,top.sticky_shift[1],50)
+    testing.expect_value(t,left.sticky_shift[0],50)
+    testing.expect_value(t,bottom.sticky_shift[1],-120)
+    testing.expect_value(t,right.sticky_shift[0],-120)
+    // A percentage inset resolves against the nearest scrollport.
+    top.inset_pct[0]=true; top.inset[0]=.1
+    sticky_geometry_tree(&scroller,0,0,100,100)
+    testing.expect_value(t,top.sticky_shift[1],60)
+}
+
+@(test)
+cq_snapped_queries_use_selected_targets :: proc(t:^testing.T) {
+    old:=g_cq_scroll; g_cq_scroll=nil
+    defer {delete(g_cq_scroll);g_cq_scroll=old}
+    a_node,b_node:dom.Node
+    a:=Box{node=&a_node,w=100,h=100,snap_align={.Start,.Start}}
+    b:=Box{node=&b_node,x=100,y=100,w=100,h=100,snap_align={.Start,.Start}}
+    scroller:=Box{w=100,h=100,content_w=100,overflow_scroll=true,scroll_max=100,scroll_max_x=100,
+        snap_axis=.Both,snap_strictness=.Mandatory,scroll_x=80,scroll_y=80}
+    scroller.children=make([dynamic]^Box,context.temp_allocator);append(&scroller.children,&a,&b)
+    styles:=make(map[^dom.Node]Computed,context.temp_allocator)
+    c:=Computed{container_scroll=true};styles[&a_node]=c;styles[&b_node]=c
+    cq_scroll_snapshot(&scroller,styles)
+    testing.expect_value(t,scroller.scroll_x,100)
+    testing.expect_value(t,scroller.scroll_y,100)
+    testing.expect(t,cq_evaluate(css.container_query_parse(`scroll-state(snapped:both)`),c,0,0,&b_node))
+    testing.expect(t,cq_evaluate(css.container_query_parse(`scroll-state(snapped:none)`),c,0,0,&a_node))
+    scroller.scroll_x=0;scroller.scroll_y=0
+    cq_scroll_snapshot(&scroller,styles)
+    testing.expect(t,cq_evaluate(css.container_query_parse(`scroll-state(snapped:both)`),c,0,0,&a_node))
+    testing.expect(t,!cq_evaluate(css.container_query_parse(`scroll-state(snapped:both)`),c,0,0,&b_node))
+}
+
+@(test)
+cq_registered_lengths_inherit_computed_metrics :: proc(t:^testing.T) {
+    c:=cq_test_compute(`@property --distance{syntax:"<length>";inherits:true;initial-value:1px}
+        section{font-size:20px;--distance:2em} article{font-size:10px} #target{width:10px}
+        @container style(--distance:40px){#target{width:90px}}`)
+    testing.expect_value(t,c.width,90)
+}
+
+@(test)
+cq_scroll_snap_layout_settles_styles_and_reflows :: proc(t:^testing.T) {
+    old:=g_cq_scroll; g_cq_scroll=nil
+    defer {delete(g_cq_scroll);g_cq_scroll=old}
+    root:=html.parse(`<section id="scroller"><article id="first"><div id="target"></div></article><article id="second"></article></section>`)
+    defer dom.free_tree(root)
+    rules,keys:=css.parse(`section{height:100px;overflow:auto;scroll-snap-type:y mandatory}
+        article{height:100px;scroll-snap-align:start;container-type:scroll-state}
+        #target{height:10px;color:red} @container scroll-state(snapped:y){#target{color:lime}}`)
+    defer css.free_rules(&rules);defer css.free_keyframes(&keys)
+    styles,_:=compute_styles(root,&rules,400,300)
+    layout:=build_layout(root,styles,"")
+    defer {free_styles(styles);free_layout(layout)}
+    settle_container_tree(root,&rules,keys[:],&styles,&layout,"",400,300)
+    testing.expect_value(t,styles[cq_test_node(root,"target")].color,u32(0x00ff00))
+    find_box :: proc(b:^Box,n:^dom.Node) -> ^Box {
+        if b.node==n do return b
+        for c in b.children do if found:=find_box(c,n);found!=nil do return found
+        return nil
+    }
+    scroller:=find_box(layout,cq_test_node(root,"scroller"))
+    if !testing.expect(t,scroller!=nil) do return
+    scroller.scroll_y=80
+    settle_container_tree(root,&rules,keys[:],&styles,&layout,"",400,300)
+    testing.expect_value(t,styles[cq_test_node(root,"target")].color,u32(0xff0000))
+    testing.expect_value(t,find_box(layout,cq_test_node(root,"scroller")).scroll_y,100)
+}
+
+@(test)
+cq_scroll_snap_stop_proximity_padding_and_root :: proc(t:^testing.T) {
+    nodes:[3]dom.Node
+    a:=Box{node=&nodes[0],w=100,h=100,snap_align={.Start,.Start}}
+    b:=Box{node=&nodes[1],y=100,w=100,h=100,snap_align={.Start,.Start},snap_stop=true}
+    c:=Box{node=&nodes[2],y=200,w=100,h=100,snap_align={.Start,.Start}}
+    scroller:=Box{w=100,h=100,overflow_scroll=true,scroll_max=200,snap_axis=.Y,snap_strictness=.Mandatory}
+    scroller.children=make([dynamic]^Box,context.temp_allocator);append(&scroller.children,&a,&b,&c)
+    scroll_snap_resolve(&scroller)
+    scroller.scroll_y=195
+    scroll_snap_resolve(&scroller)
+    testing.expect_value(t,scroller.scroll_y,100)
+    scroller.snap_strictness=.Proximity;scroller.scroll_y=150;b.snap_stop=false
+    scroll_snap_resolve(&scroller)
+    testing.expect_value(t,scroller.scroll_y,150)
+    testing.expect(t,scroller.snap_targets[1]==nil)
+    scroller.snap_strictness=.Mandatory;scroller.snap_padding[0]=10;scroller.scroll_y=100
+    scroll_snap_resolve(&scroller)
+    testing.expect_value(t,scroller.scroll_y,90)
+    root_node:=dom.make_node(.Element);defer dom.free_tree(root_node)
+    root_node.tag="html"
+    html_box:=Box{node=root_node,w=100,h=300,children=scroller.children}
+    styles:=make(map[^dom.Node]Computed,context.temp_allocator)
+    styles[root_node]=Computed{snap_axis=.Y,snap_strictness=.Mandatory}
+    result:=scroll_snap_viewport(&html_box,styles,100,100,{0,190},{0,200})
+    testing.expect_value(t,result[1],200)
+    testing.expect_value(t,html_box.snap_targets[1],&c)
+    for good in ([][2]string{{"scroll-snap-align","start end"},{"scroll-snap-type","inline mandatory"},{"scroll-snap-stop","always"}}) do testing.expect(t,css_supports_decl(good[0],good[1]))
+    for bad in ([][2]string{{"scroll-snap-align","start garbage"},{"scroll-snap-type","mandatory x"},{"scroll-snap-stop","sometimes"}}) do testing.expect(t,!css_supports_decl(bad[0],bad[1]))
+}

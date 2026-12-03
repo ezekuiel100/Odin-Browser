@@ -11,6 +11,7 @@ ensure_tab_geometry :: proc(root: ^Box, w, h: f32) -> bool {
     environment := geometry_environment(w,h)
     root.geometry_stats = {}
     if root.geometry_valid && root.geometry_environment == environment && len(g_resize) == 0 {
+        scroll_snap_tree(root)
         return false
     }
     pass := Geometry_Pass{environment=environment,record=true,
@@ -24,6 +25,7 @@ ensure_tab_geometry :: proc(root: ^Box, w, h: f32) -> bool {
     pass.record = false
     page := Rect{0, 0, w, h}
     layout_absolutes(root, page, page)
+    scroll_snap_tree(root)
     root.geometry_environment = environment
     root.geometry_valid = true
     root.geometry_incremental = false

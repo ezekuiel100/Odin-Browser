@@ -236,6 +236,10 @@ css_wide_copy :: proc(dst, src: ^Computed, prop: string) -> bool {
         dst.container_inline = src.container_inline
         dst.container_size = src.container_size
         dst.container_scroll = src.container_scroll
+    case "scroll-snap-type":
+        dst.snap_axis=src.snap_axis; dst.snap_strictness=src.snap_strictness
+    case "scroll-snap-align": dst.snap_align=src.snap_align
+    case "scroll-snap-stop": dst.snap_stop=src.snap_stop
     case "container-name":
         dst.container_name = src.container_name
     case "content-visibility":
@@ -443,6 +447,8 @@ css_wide_copy :: proc(dst, src: ^Computed, prop: string) -> bool {
         dst.bimg.repeat = src.bimg.repeat
     case:
         for side,i in ([4]string{"top","right","bottom","left"}) {
+            if prop==strings.concatenate({"scroll-margin-",side},context.temp_allocator) { dst.snap_margin[i]=src.snap_margin[i]; if i==0 do dst.scroll_margin_top=src.scroll_margin_top; return true }
+            if prop==strings.concatenate({"scroll-padding-",side},context.temp_allocator) { dst.snap_padding[i]=src.snap_padding[i]; dst.snap_padding_pct[i]=src.snap_padding_pct[i]; if i==0 do dst.scroll_padding_top=src.scroll_padding_top; return true }
             if prop == side {
                 dst.inset[i]=src.inset[i]; dst.inset_off[i]=src.inset_off[i]
                 dst.inset_pct[i]=src.inset_pct[i]; dst.inset_has[i]=src.inset_has[i]

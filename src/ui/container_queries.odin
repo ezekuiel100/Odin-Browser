@@ -223,6 +223,7 @@ settle_container_tree :: proc(root: ^dom.Node, rules: ^[dynamic]css.Rule, keys: 
     have_inputs := false
     for _ in 0..<CONTAINER_MAX_PASSES {
         ensure_tab_geometry(layout^, w, h)
+        scroll_snap_viewport(layout^,styles^,w,h,{0,0},{max(0,layout^.w-w),max(0,layout^.h-h)})
         cq_scroll_snapshot(layout^, styles^)
         if !g_container_dirty do break
         inputs := container_inputs_fingerprint(styles^)

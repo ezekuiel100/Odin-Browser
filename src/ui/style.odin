@@ -38,7 +38,7 @@ g_zoom: f32 = 1.0
 // teste roda 16 pacotes de estilo AO MESMO TEMPO — sem isto, a thread vizinha
 // sobrescrevia esta base entre o `line-height` e o `min-height: 1lh`, e a leitura
 // caía nos 20,8px do default (16 × 1,3). Mesma raiz do M216 (a ponte ui→js).
-@(private="file", thread_local)
+@(thread_local)
 g_cur_lh_px: f32 // (thread_local não aceita inicializador; o zero-value já é o "não sei")
 
 // font-size COMPUTADO do elemento RAIZ (<html>) — a base da unidade `rem` (CSS
@@ -104,7 +104,7 @@ g_css_inert: map[string]int
 css_prop_is_inert :: proc(prop: string) -> bool {
     switch prop {
     case "touch-action", "hyphens", "-webkit-hyphens", "font-variation-settings",
-         "font-feature-settings", "scroll-snap-type", "scroll-snap-align", "scroll-snap-stop":
+         "font-feature-settings":
         return true
     }
     return false
@@ -1328,6 +1328,11 @@ Computed :: struct {
     user_select_none: bool, // user-select:none — HERDA; inerte por ora (sem seleção de texto de página)
     appearance_none:  bool, // appearance:none — suprime a marca nativa do controle; não herda
     scroll_smooth:    bool, // scroll-behavior:smooth — anima scroll programático (âncora); não herda
+    snap_margin, snap_padding, snap_padding_pct: [4]f32,
+    snap_axis: Snap_Axis,
+    snap_strictness: Snap_Strictness,
+    snap_align: [2]Snap_Align,
+    snap_stop: bool,
     scroll_margin_top:  f32, // scroll-margin-top — desloca onde a âncora aterrissa (não herda)
     scroll_padding_top: f32, // scroll-padding-top — recuo do topo do container de scroll (não herda)
     overscroll_contain: bool, // overscroll-behavior contain/none — não encadeia scroll ao pai/página (não herda)
@@ -2050,6 +2055,8 @@ compute_node :: proc(n: ^dompkg.Node, inherit: Computed, vars: map[string]string
     comp.motion_values = nil
     // comp.cursor NÃO é resetado: herda do pai (comportamento CSS)
     comp.scroll_smooth = false // scroll-behavior não herda
+    comp.snap_margin={}; comp.snap_padding={}; comp.snap_padding_pct={}
+    comp.snap_axis=.None; comp.snap_strictness=.None; comp.snap_align={}; comp.snap_stop=false
     comp.scroll_margin_top = 0; comp.scroll_padding_top = 0 // scroll-margin/padding não herdam
     comp.overscroll_contain = false // overscroll-behavior não herda
     comp.appearance_none = false // appearance não herda
@@ -2207,6 +2214,7 @@ compute_node :: proc(n: ^dompkg.Node, inherit: Computed, vars: map[string]string
         }
         if n.kind == .Element && n.tag == "html" { g_root_font_size = comp.font_size; g_root_lh_px = comp.font_size * comp.line_height }
         if comp.text_align == .Match_Parent do comp.text_align = align_physical(inherit.text_align, inherit.direction)
+        elem_vars=cq_compute_registered_env(elem_vars,comp)
         resolve_animation(&comp, merged, kf, elem_vars, viewport_w, viewport_h)
         collect_svg_css(&comp, merged, elem_vars, viewport_w, viewport_h)
         delete(merged)
@@ -3543,6 +3551,7 @@ apply_decls :: proc(comp: ^Computed, raw_decls: map[string]string, vars: map[str
     if v, ok := decls["scroll-behavior"]; ok {
         comp.scroll_smooth = strings.equal_fold(strings.trim_space(resolve_var(v, vars)), "smooth")
     }
+    apply_scroll_snap(comp, decls, vars)
     // scroll-margin-top / scroll-padding-top (não herdam): deslocam o ponto de
     // aterrissagem do scroll de âncora (compensa header fixo). Só o topo afeta o
     // scroll VERTICAL de página; as outras bordas são só reconhecidas (whitelist).

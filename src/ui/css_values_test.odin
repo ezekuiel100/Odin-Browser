@@ -94,7 +94,7 @@ css_values_support_queries_agree :: proc(t: ^testing.T) {
 css_values_inert_features :: proc(t: ^testing.T) {
     testing.expect(t, !css_supports_decl("touch-action", "none"))
     testing.expect(t, css_supports_decl("writing-mode", "vertical-rl"))
-    testing.expect(t, !css_supports_decl("scroll-snap-type", "x mandatory"))
+    testing.expect(t, css_supports_decl("scroll-snap-type", "x mandatory"))
     testing.expect(t, css_supports_decl("writing-mode", "horizontal-tb"))
 }
 
@@ -139,14 +139,13 @@ css_inert_diagnostics :: proc(t: ^testing.T) {
         font-feature-settings: "liga"; font-variation-settings: "wght" 600;
         scroll-snap-type: x mandatory; scroll-snap-align: start; scroll-snap-stop: always;
         width: 10px; --custom: 1; unknown-gap-prop: foo`)
-    props := []string{"hyphens", "-webkit-hyphens", "font-feature-settings", "font-variation-settings",
-                         "scroll-snap-type", "scroll-snap-align", "scroll-snap-stop"}
+    props := []string{"hyphens", "-webkit-hyphens", "font-feature-settings", "font-variation-settings"}
     for prop in props {
         testing.expect_value(t, g_css_inert[prop], 1)
         testing.expect_value(t, g_css_unknown[prop], 0)
         testing.expect(t, !css_supports_decl(prop, "initial"))
     }
-    testing.expect_value(t, len(g_css_inert), 7)
+    testing.expect_value(t, len(g_css_inert), 4)
     testing.expect_value(t, g_css_unknown["unknown-gap-prop"], 1)
     testing.expect_value(t, len(g_css_unknown), 1)
     test_apply("hyphens: auto")

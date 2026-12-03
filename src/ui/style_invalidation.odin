@@ -89,7 +89,7 @@ container_inputs_fingerprint :: proc(styles: map[^dom.Node]Computed) -> u64 {
     }
     for n, state in g_cq_scroll {
         if c, exists := styles[n]; exists && c.container_scroll {
-            h += u64(uintptr(n))*0x9E3779B97F4A7C15 ~ u64(state.scrollable) ~ (u64(state.stuck)<<8)
+            h += u64(uintptr(n))*0x9E3779B97F4A7C15 ~ u64(state.scrollable) ~ (u64(state.stuck)<<8) ~ (u64(state.snapped)<<16) ~ (state.snap_vertical ? u64(1)<<24 : 0)
         }
     }
     return h

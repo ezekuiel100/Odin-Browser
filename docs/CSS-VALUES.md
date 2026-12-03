@@ -15,7 +15,7 @@ CSS.supports() e @supports usam a mesma validação e, com a UI carregada, o mes
 
 Referências var() malformadas são rejeitadas no parse. Referências sintaticamente válidas e attr() aguardam substituição. A cascata substitui var() antes de separar pares lógicos e componentes de shorthand; um resultado inválido conserva sua prioridade como unset, sem reativar um candidato anterior. Os setters style.prop e style.setProperty preservam a declaração anterior quando recebem valores inválidos das gramáticas cobertas. Remover com string vazia continua funcionando.
 
-A detecção também rejeita recursos reconhecidos mas inertes: touch-action, hyphens, font-feature/variation-settings, scroll-snap, perspective e transform-style. writing-mode anuncia horizontal-tb, vertical-rl e vertical-lr; a cobertura e os limites estão em [WRITING-MODES.md](WRITING-MODES.md).
+A detecção também rejeita recursos reconhecidos mas inertes: touch-action, hyphens, font-feature/variation-settings, perspective e transform-style. writing-mode anuncia horizontal-tb, vertical-rl e vertical-lr; a cobertura e os limites estão em [WRITING-MODES.md](WRITING-MODES.md).
 
 ## Validação adicional por famílias
 
@@ -133,3 +133,5 @@ Regressões: `src/css/value_tokens_test.odin` e `src/ui/css_value_completion_tes
 A revisão adicional cobre multiplicadores adjacentes ao tipo (sem multiplicar `<transform-list>`), sintaxe universal com espaços externos, palavras reservadas e currentColor escapados e comentários entre itens tipados sem unir números a unidades. Border-image também aceita a imagem após o bloco de medidas e conserva esse componente no CSSOM; repeat não pode interromper o bloco separado por barras. As regras de syntax seguem [CSS Properties and Values API](https://www.w3.org/TR/css-properties-values-api-1/#syntax-strings).
 
 Validação desta revisão: os oito pacotes passaram (3.918 testes: 200 CSS, 1.233 UI, 2.360 JS, 81 HTML, 6 rede, 20 Brotli, 10 WOFF2 e 8 varfont). Após a revisão adicional, CSS, UI e JS foram executados novamente. O build otimizado em _local/browser-css-values-review.exe passou nos 32 goldens de layout. WPT e o portão de pintura não foram executados nesta revisão.
+
+Unidades relativas e consultas de estilo/scroll: [CSS-CONTAINER-QUERIES.md](CSS-CONTAINER-QUERIES.md).

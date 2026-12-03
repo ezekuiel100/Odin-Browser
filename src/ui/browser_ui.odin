@@ -1317,7 +1317,11 @@ draw_content :: proc(s: ^State) {
         if tab.layout != nil {
             loading_trace_stage("page-geometry")
             ensure_tab_geometry(tab.layout, avail.x, avail.y)
-            if tab.sheet_has_cq do cq_scroll_snapshot(tab.layout, tab.styles, im.GetScrollY())
+            page_snap:=scroll_snap_viewport(tab.layout,tab.styles,avail.x,avail.y,
+                {im.GetScrollX(),im.GetScrollY()},{im.GetScrollMaxX(),im.GetScrollMaxY()},s.wheel)
+            if page_snap[0]!=im.GetScrollX() do im.SetScrollX(page_snap[0])
+            if page_snap[1]!=im.GetScrollY() do im.SetScrollY(page_snap[1])
+            if tab.sheet_has_cq do cq_scroll_snapshot(tab.layout, tab.styles, page_snap[1], scroll_x=page_snap[0])
             // Fonte do getComputedStyle desta aba. Setado por FRAME (e não só no
             // restyle_tab) porque a troca de aba não re-estiliza: o mapa vem pronto
             // do worker por poll_jobs, e sem isto o hook responderia com o estilo da
