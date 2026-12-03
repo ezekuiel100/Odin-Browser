@@ -73,7 +73,7 @@ css_math_type :: proc(raw: string, depth := 0) -> (scalar, percent, valid: bool)
     end := css.scan_number_end(v, 0, true)
     if end == 0 || end >= len(v) do return false, false, false
     unit := v[end:]
-    if !css_value_keyword(unit, "px em rem ex ch lh rlh vw vh vmin vmax svw svh lvw lvh dvw dvh pt pc in cm mm q %") do return false, false, false
+    if !css_value_keyword(unit, "px em rem ex ch lh rlh cqw cqh cqi cqb cqmin cqmax vw vh vmin vmax svw svh lvw lvh dvw dvh pt pc in cm mm q %") do return false, false, false
     return false, unit == "%", true
 }
 

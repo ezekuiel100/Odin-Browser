@@ -207,3 +207,66 @@ cq_size_containment_ignores_descendants_on_contained_axes :: proc(t: ^testing.T)
     testing.expect_value(t,g_container_h[cq_test_node(root,"inline")],120)
     testing.expect_value(t,g_container_h[cq_test_node(root,"cis")],70)
 }
+
+@(test)
+cq_relative_units_select_axes_and_fallback :: proc(t: ^testing.T) {
+    c := cq_test_compute(`section{container-type:size} article{container-type:inline-size}
+        #target{width:calc(10cqw + 5cqh);height:10cqmin;padding:1cqmax}`,
+        {{"outer",600,400},{"inner",200,100}})
+    testing.expect_value(t,c.width,40)
+    testing.expect_value(t,c.height,20)
+    testing.expect_value(t,c.padding[0],4)
+    fallback := cq_test_compute(`#target{width:10cqw;height:10cqh}`)
+    testing.expect_value(t,fallback.width,80)
+    testing.expect_value(t,fallback.height,60)
+    vertical := cq_test_compute(`section{container-type:size;writing-mode:vertical-rl} #target{width:10cqi;height:10cqb}`,
+        {{"outer",600,400}})
+    testing.expect_value(t,vertical.width,40)
+    testing.expect_value(t,vertical.height,60)
+}
+
+@(test)
+cq_style_custom_properties_without_size_containment :: proc(t: ^testing.T) {
+    for condition in ([]string{`style(--theme: dark)`, `style(--theme)`,
+        `style((--theme: dark) and (not (--missing)))`,
+        `(style(--theme: dark)) and (not style(--theme: light))`}) {
+        c := cq_test_compute(strings.concatenate({`section{--theme:dark} #target{width:10px} @container `,
+            condition, `{#target{width:90px}}`}, context.temp_allocator))
+        testing.expectf(t,c.width==90,"condition %s gave %v",condition,c.width)
+    }
+    nearest := cq_test_compute(`section{--theme:dark} article{--theme:light} #target{width:10px}
+        @container style(--theme:dark){#target{width:90px}}`)
+    testing.expect_value(t,nearest.width,10)
+    named := cq_test_compute(`section{container-name:Theme;--theme:dark} article{--theme:light} #target{width:10px}
+        @container Theme style(--theme:dark){#target{width:90px}}`)
+    testing.expect_value(t,named.width,90)
+}
+
+@(test)
+cq_scroll_state_snapshot_and_evaluation :: proc(t: ^testing.T) {
+    old := g_cq_scroll
+    g_cq_scroll = make(map[^dom.Node]CQ_Scroll)
+    defer { delete(g_cq_scroll); g_cq_scroll = old }
+    node: dom.Node
+    c := Computed{container_scroll=true}
+    styles := make(map[^dom.Node]Computed,context.temp_allocator)
+    styles[&node]=c
+    b := Box{node=&node,overflow_scroll=true,scroll_y=40,scroll_max=100}
+    cq_scroll_snapshot(&b,styles)
+    for query in ([]string{`scroll-state(scrollable:top)`, `scroll-state(scrollable:bottom)`,
+        `scroll-state((scrollable:top) and (scrollable:bottom))`, `not scroll-state(stuck:top)`}) {
+        testing.expectf(t,cq_evaluate(css.container_query_parse(query),c,0,0,&node),"%s",query)
+    }
+    b.scroll_y=0
+    cq_scroll_snapshot(&b,styles)
+    testing.expect(t,!cq_evaluate(css.container_query_parse(`scroll-state(scrollable:top)`),c,0,0,&node))
+    testing.expect(t,css_supports_decl("container-type","inline-size scroll-state"))
+    testing.expect(t,!css_supports_decl("container-type","size inline-size"))
+}
+
+@(test)
+cq_root_line_height_units :: proc(t: ^testing.T) {
+    c := cq_test_compute(`html{font-size:20px;line-height:2} #target{font-size:10px;line-height:3;width:2rlh;height:2lh}`, nil, `<html><body><div id="target"></div></body></html>`)
+    testing.expect_value(t,c.width,80)
+    testing.expect_value(t,c.height,60)
+}

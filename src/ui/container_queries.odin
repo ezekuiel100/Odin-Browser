@@ -12,13 +12,17 @@ import dom "../dom"
 @(thread_local) g_container_dirty: bool
 
 container_w_clear :: proc() {
+    clear(&g_cq_scroll);
     clear(&g_container_w); clear(&g_container_h)
     clear(&g_container_used); clear(&g_container_h_used)
     g_container_dirty = false
 }
 
 container_rules_present :: proc(rules: []css.Rule) -> bool {
-    for r in rules do if r.cq_active do return true
+    for r in rules {
+        if r.cq_active do return true
+        for _, value in r.decls do if strings.contains(strings.to_lower(value, context.temp_allocator), "cq") do return true
+    }
     return false
 }
 
@@ -107,7 +111,7 @@ cq_test_atom :: proc(n: css.Container_Node, c: Computed, w, h: f32) -> CQ_Truth 
     return .True
 }
 
-cq_evaluate :: proc(q: css.Container_Query, c: Computed, w, h: f32) -> bool {
+cq_evaluate :: proc(q: css.Container_Query, c: Computed, w, h: f32, node: ^dom.Node = nil) -> bool {
     if !q.valid || q.root < 0 || q.root >= len(q.nodes) do return false
     results := make([]CQ_Truth, len(q.nodes), context.temp_allocator)
     for n, i in q.nodes {
@@ -115,6 +119,8 @@ cq_evaluate :: proc(q: css.Container_Query, c: Computed, w, h: f32) -> bool {
         switch n.op {
         case .Unknown:
         case .Feature: result = cq_test_atom(n, c, w, h)
+        case .Style: result = cq_style_test(n, node)
+        case .Scroll: result = cq_scroll_test(n, c, node)
         case .Not:
             if results[n.left] == .True { result = .False }
             else if results[n.left] == .False { result = .True }
@@ -133,7 +139,9 @@ cq_evaluate :: proc(q: css.Container_Query, c: Computed, w, h: f32) -> bool {
 }
 
 cq_container_eligible :: proc(c: Computed, q: css.Container_Query) -> bool {
-    if !c.container_inline || c.display_none || c.display_contents do return false
+    if c.display_none do return false
+    if q.size && (!c.container_inline || c.display_contents) do return false
+    if q.scroll && !c.container_scroll do return false
     if q.name != "" {
         found := false
         for name in split_top_level(c.container_name) do if name == q.name do found = true
@@ -156,11 +164,11 @@ container_query_matches :: proc(q: css.Container_Query, n: ^dom.Node, styles: ^m
         // just because the closest eligible container failed its condition.
         w, has_w := g_container_w[p]
         h, has_h := g_container_h[p]
-        if !has_w || !has_h do return false
+        if q.size && (!has_w || !has_h) do return false
         if g_container_used == nil do g_container_used = make(map[^dom.Node]f32, runtime.heap_allocator())
         if g_container_h_used == nil do g_container_h_used = make(map[^dom.Node]f32, runtime.heap_allocator())
         g_container_used[p] = w; g_container_h_used[p] = h
-        return cq_evaluate(q, c, w, h)
+        return cq_evaluate(q, c, w, h, p)
     }
     return false
 }
@@ -181,7 +189,12 @@ container_matches :: proc(r: css.Rule, n: ^dom.Node, styles: ^map[^dom.Node]Comp
 css_value_container :: proc(prop, raw: string) -> (bool, bool) {
     v := strings.trim_space(raw)
     switch prop {
-    case "container-type": return css_value_keyword(strings.to_lower(v, context.temp_allocator), "normal inline-size size"), true
+    case "container-type":
+        parts := split_top_level(strings.to_lower(v, context.temp_allocator))
+        if len(parts) == 1 do return css_value_keyword(parts[0], "normal inline-size size scroll-state"), true
+        if len(parts) != 2 do return false, true
+        return ((parts[0] == "size" || parts[0] == "inline-size") && parts[1] == "scroll-state") ||
+            ((parts[1] == "size" || parts[1] == "inline-size") && parts[0] == "scroll-state"), true
     case "container-name":
         if strings.equal_fold(v, "none") do return true, true
         names := split_top_level(v)
@@ -210,6 +223,7 @@ settle_container_tree :: proc(root: ^dom.Node, rules: ^[dynamic]css.Rule, keys: 
     have_inputs := false
     for _ in 0..<CONTAINER_MAX_PASSES {
         ensure_tab_geometry(layout^, w, h)
+        cq_scroll_snapshot(layout^, styles^)
         if !g_container_dirty do break
         inputs := container_inputs_fingerprint(styles^)
         // Flex/grid may measure a provisional size before imposing the final

@@ -280,7 +280,7 @@ restyle_tab :: proc(tab: ^Tab, vw, vh: f32) {
         tab.sheet_deps = style_deps(tab.rules[:])
         tab.relational_selectors = collect_relational_selectors(tab.rules[:])
         tab.sheet_has_cq = false
-        for r in tab.rules do if r.cq_active { tab.sheet_has_cq = true; break }
+        tab.sheet_has_cq = container_rules_present(tab.rules[:])
         tab.sheet_meta_ready = true
     }
     previous := tab.styles
@@ -1317,6 +1317,7 @@ draw_content :: proc(s: ^State) {
         if tab.layout != nil {
             loading_trace_stage("page-geometry")
             ensure_tab_geometry(tab.layout, avail.x, avail.y)
+            if tab.sheet_has_cq do cq_scroll_snapshot(tab.layout, tab.styles, im.GetScrollY())
             // Fonte do getComputedStyle desta aba. Setado por FRAME (e não só no
             // restyle_tab) porque a troca de aba não re-estiliza: o mapa vem pronto
             // do worker por poll_jobs, e sem isto o hook responderia com o estilo da
@@ -2719,7 +2720,7 @@ fetch_job_apply :: proc(s: ^State, job: ^Fetch_Job, preview := false) -> bool {
             tab.sheet_deps = style_deps(tab.rules[:])
             tab.relational_selectors = collect_relational_selectors(tab.rules[:])
             tab.sheet_has_cq = false
-            for r in tab.rules do if r.cq_active { tab.sheet_has_cq = true; break }
+            tab.sheet_has_cq = container_rules_present(tab.rules[:])
             tab.sheet_meta_ready = true
             if job.font_families != len(g_face_families) do tab.zoom_applied = -1
             job.styles = nil

@@ -5,7 +5,7 @@ import "core:strings"
 Container_Axis :: enum { Width, Height, Inline, Block }
 Container_Axes :: bit_set[Container_Axis]
 Container_Feature :: enum { Unknown, Width, Height, Inline, Block, Ratio, Orientation }
-Container_Op :: enum { Unknown, Feature, Not, And, Or }
+Container_Op :: enum { Unknown, Feature, Style, Scroll, Not, And, Or }
 Container_Compare :: enum { Lt, Le, Eq, Ge, Gt, Boolean }
 Container_Node :: struct {
     op: Container_Op,
@@ -20,6 +20,8 @@ Container_Query :: struct {
     root: int,
     axes: Container_Axes,
     valid: bool,
+    scroll: bool,
+    size: bool,
     or_previous: bool, // another alternative in the same @container rule
 }
 
@@ -37,7 +39,7 @@ container_name_valid :: proc(name: string) -> bool {
 }
 
 @(private="file")
-CQ_Parser :: struct { nodes: [dynamic]Container_Node, axes: Container_Axes, valid: bool }
+CQ_Parser :: struct { nodes: [dynamic]Container_Node, axes: Container_Axes, valid: bool, scroll: bool, size: bool, function: string }
 
 @(private="file")
 cq_emit :: proc(p: ^CQ_Parser, n: Container_Node) -> int {
@@ -66,6 +68,15 @@ cq_flip :: proc(c: Container_Compare) -> Container_Compare {
 
 @(private="file")
 cq_atom :: proc(p: ^CQ_Parser, s: string) -> int {
+    if p.function != "" {
+        n := Container_Node{op = p.function == "style" ? .Style : .Scroll, cmp = .Boolean}
+        if colon := token_index_top(s, ':'); colon >= 0 {
+            n.value = strings.trim_space(s[:colon]); n.value2 = strings.trim_space(s[colon+1:]); n.cmp = .Eq
+            if n.value2 == "" do p.valid = false
+        } else { n.value = strings.trim_space(s) }
+        return cq_emit(p, n)
+    }
+    p.size = true
     n := Container_Node{op = .Feature, cmp = .Boolean}
     if colon := token_index_top(s, ':'); colon >= 0 {
         name := strings.to_lower(strings.trim_space(s[:colon]), context.temp_allocator)
@@ -136,14 +147,24 @@ cq_primary :: proc(p: ^CQ_Parser, raw: string, depth: int) -> int {
         if end != len(s)-1 { p.valid = false; return cq_emit(p, {}) }
         inner := strings.trim_space(s[1:end])
         if inner == "" { p.valid = false; return cq_emit(p, {}) }
-        if inner[0] == '(' || token_find_top_keyword(inner, "not") == 0 || token_find_top_keyword(inner, "and") >= 0 || token_find_top_keyword(inner, "or") >= 0 {
+        if strings.has_prefix(inner, "style(") || strings.has_prefix(inner, "scroll-state(") || inner[0] == '(' || token_find_top_keyword(inner, "not") == 0 || token_find_top_keyword(inner, "and") >= 0 || token_find_top_keyword(inner, "or") >= 0 {
             return cq_condition(p, inner, depth+1)
         }
         return cq_atom(p, inner)
     }
-    // Unsupported query functions remain unknown under negation as well.
     open := strings.index_byte(s, '(')
-    if open <= 0 || token_group_end(s, open) != len(s)-1 do p.valid = false
+    if open <= 0 || token_group_end(s, open) != len(s)-1 { p.valid = false; return cq_emit(p, {}) }
+    fn := strings.to_lower(s[:open], context.temp_allocator)
+    if fn == "style" || fn == "scroll-state" {
+        inner := strings.trim_space(s[open+1:len(s)-1])
+        saved := p.function
+        p.function = fn
+        defer p.function = saved
+        if strings.has_prefix(inner, "(") || token_find_top_keyword(inner, "not") == 0 {
+            return cq_condition(p, inner, depth+1)
+        }
+        return cq_atom(p, inner)
+    }
     return cq_emit(p, {})
 }
 
@@ -187,7 +208,7 @@ container_query_parse :: proc(raw: string) -> Container_Query {
     }
     p := CQ_Parser{nodes = make([dynamic]Container_Node, context.temp_allocator), valid = tokens_balanced(s)}
     root := cq_condition(&p, s, 0)
-    return Container_Query{name = name, nodes = p.nodes[:], root = root, axes = p.axes, valid = p.valid}
+    return Container_Query{name = name, nodes = p.nodes[:], root = root, axes = p.axes, valid = p.valid, scroll = p.scroll, size = p.size}
 }
 
 append_container_query :: proc(parent: Container_Q, prelude: string) -> Container_Q {

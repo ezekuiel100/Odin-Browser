@@ -19,8 +19,8 @@ test_supports_decl_tabela_verdade :: proc(t: ^testing.T) {
 
     // 2. valor com unidade/função que o motor não converte — a declaração cairia
     testing.expect(t, css_supports_decl("height", "100dvh"), "dvh passou a ser convertida (M222)")
-    testing.expect(t, !css_supports_decl("width", "50cqw"), "unidade de container query")
-    testing.expect(t, !css_supports_decl("width", "10ch"), "ch ficou de fora do parse_len")
+    testing.expect(t, css_supports_decl("width", "50cqw"), "unidade de container query")
+    testing.expect(t, css_supports_decl("width", "10ch"), "ch usa o avan?o do zero")
     testing.expect(t, !css_supports_decl("padding-left", "env(safe-area-inset-left)"), "env()")
     testing.expect(t, !css_supports_decl("width", "round(down, 10px, 3px)"), "round()")
     testing.expect(t, css_supports_decl("height", "100vh"), "vh É convertida (controle)")
@@ -30,11 +30,9 @@ test_supports_decl_tabela_verdade :: proc(t: ^testing.T) {
     testing.expect(t, css_supports_decl("color", "#00ff00"), "hex não é número+unidade")
     testing.expect(t, css_supports_decl("background", "linear-gradient(#333 0 12px, #fff)"), "px em gradiente")
     testing.expect(t, css_supports_decl("transform", "translate3d(0,0,0)"), "dígito dentro de identificador")
-    // ⚠️ o par abaixo usa `ch` (ainda não convertida) DE PROPÓSITO: com `in`, que
-    // passou a ser suportada no M238, os dois lados dariam `true` e o par deixaria
-    // de discriminar — passaria pelo motivo errado.
+    // URLs n?o s?o dimens?es; comprimentos negativos tamb?m s?o aceitos.
     testing.expect(t, css_supports_decl("background", "url(foto-2ch.png)"), "hífen de IDENTIFICADOR não faz `2ch` virar unidade")
-    testing.expect(t, !css_supports_decl("margin-left", "-2ch"), "mas o hífen de SINAL faz (controle do caso acima)")
+    testing.expect(t, css_supports_decl("margin-left", "-2ch"), "mas o hífen de SINAL faz (controle do caso acima)")
 
     // 3. palavra-chave fechada: o valor tem de existir no switch do apply_decls
     testing.expect(t, css_supports_decl("display", "grid"), "display:grid")
@@ -57,7 +55,7 @@ test_supports_unidades_espelham_parse_len :: proc(t: ^testing.T) {
     // cm/mm/in/pc/q saíram da lista no M238 (o parse_len converte todas agora);
     // o espelho na direção POSITIVA está em test_m238_unidades_absolutas.
     rejeitadas := []string{
-        "ch", "rlh", "cqw", "cqh", "cqi", "cqb", "cqmin", "cqmax",
+        "cap", "ic", "rcap", "rex", "rch", "ric",
     }
     for u in rejeitadas {
         decl := fmt.tprintf("width: 10%s", u)
@@ -114,7 +112,7 @@ test_supports_e2e_unidade_nao_convertida_cai_no_fallback :: proc(t: ^testing.T) 
     // declaração era descartada no parse_len e a altura sumia (sem fallback E
     // sem a propriedade). `cqw` (container query) segue não convertida.
     css := `div { height: 500px }
-            @supports (height: 50cqw) { div { height: 50cqw } }`
+            @supports (height: 50cap) { div { height: 50cap } }`
     comp := test_compute_one(css)
     testing.expectf(t, comp.has_height && comp.height == 500,
         "altura deveria continuar 500px, veio has=%v h=%v", comp.has_height, comp.height)
@@ -144,7 +142,7 @@ test_supports_js_declaracao_nua_usa_o_motor :: proc(t: ^testing.T) {
     // e a resposta 100% confiável continua NÃO — o passo 2 não é um "sim" fácil
     testing.expect(t, !sup_js(t, `CSS.supports('nao-existe-mesmo: 1')`), "prop desconhecida")
     testing.expect(t, !sup_js(t, `CSS.supports('display: list-item')`), "valor fora do switch de display")
-    testing.expect(t, !sup_js(t, `CSS.supports('width: 50cqw')`), "unidade não convertida")
+    testing.expect(t, sup_js(t, `CSS.supports('width: 50cqw')`), "unidade não convertida")
     testing.expect(t, !sup_js(t, `CSS.supports('color: red !important')`), "!important é inválido")
 }
 

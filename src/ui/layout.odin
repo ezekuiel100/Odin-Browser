@@ -12209,3 +12209,11 @@ apply_svg_image_mask :: proc(dst: []u8, w, h: int, m: Mask_Image, bx, by, bw, bh
     }
     apply_image_mask_pixels(dst, pixels, m.luminance)
 }
+
+// ch uses the advance of U+0030 in the same face and scale as inline layout.
+css_ch_width :: proc(fs: f32, c: ^Computed) -> f32 {
+    if c == nil do return fs*0.5
+    font, _, em := l_pick_font(fs,c.weight,c.font_fam_id,c.font_family,c.italic)
+    if font == nil || im.Font_FindGlyphNoFallback(font,'0') == nil do return fs*0.5
+    return im.Font_CalcTextSizeA(font,render_px(fs,em),FLT_MAX,FLT_MAX,"0").x
+}

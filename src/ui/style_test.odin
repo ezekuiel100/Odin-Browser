@@ -74,10 +74,10 @@ test_len_ex :: proc(t: ^testing.T) {
 }
 
 @(test)
-test_len_ch_nao_suportado :: proc(t: ^testing.T) {
-    // ch fica de fora de propósito (casa mal com reftests de font-size-adjust).
-    _, _, ok := test_parse_len("2ch", 16)
-    testing.expect(t, !ok, "2ch NÃO deve parsear (ch fora de escopo)")
+test_len_ch_suportado :: proc(t: ^testing.T) {
+    c := test_apply("width:2ch")
+    testing.expect(t, c.has_width)
+
 }
 
 @(test)

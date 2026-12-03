@@ -53,6 +53,11 @@ g_cur_lh_px: f32 // (thread_local não aceita inicializador; o zero-value já é
 // threads ao mesmo tempo. Zero = "ainda não computei a raiz" → cai no inicial.
 @(private="file", thread_local)
 g_root_font_size: f32
+@(thread_local) g_root_lh_px: f32
+@(thread_local) g_length_font: ^Computed
+@(thread_local) g_cq_node: ^dompkg.Node
+@(thread_local) g_cq_styles: ^map[^dompkg.Node]Computed
+@(thread_local) g_cq_vars: map[^dompkg.Node]map[string]string
 
 // Base da unidade `rem`, já escalada pelo zoom (o font-size da raiz também é).
 @(private="file")
@@ -1261,6 +1266,7 @@ Computed :: struct {
     cis_w, cis_h: f32, has_cis_w, has_cis_h: bool,
     container_inline: bool,   // container-type: inline-size | size
     container_name:   string, // case-sensitive whitespace-separated names
+    container_scroll: bool,
     container_size: bool, // both physical dimensions are size-contained
     grid_flow_col:   bool,                     // grid-auto-flow: column
     grid_flow_dense: bool,                     // grid-auto-flow: … dense
@@ -1630,6 +1636,10 @@ compute_styles :: proc(root: ^dompkg.Node, rules: ^[dynamic]csspkg.Rule, viewpor
     // base do `rem` volta ao INICIAL a cada página: o <html> desta árvore pode não
     // declarar font-size, e herdar a base da página anterior seria pior que o bug
     // que isto conserta.
+    saved_cq_vars := g_cq_vars
+    defer g_cq_vars = saved_cq_vars
+    g_cq_vars = make(map[^dompkg.Node]map[string]string, context.temp_allocator)
+    g_root_lh_px = 16 * g_zoom * 1.3
     g_root_font_size = 16 * g_zoom
     root_inherit := Computed{color = DEFAULT_TEXT, font_size = 16 * g_zoom, line_height = 1.3, deco_color = DECO_UNSET, text_align = .Start}
     root_vars := make(map[string]string, context.temp_allocator) // variáveis CSS (--x)
@@ -2003,6 +2013,7 @@ compute_node :: proc(n: ^dompkg.Node, inherit: Computed, vars: map[string]string
     comp.has_cis_w = false; comp.has_cis_h = false
     comp.container_inline = false
     comp.container_size = false
+    comp.container_scroll = false
     comp.container_name = ""
     comp.grid_flow_col = false
     comp.grid_flow_dense = false
@@ -2087,6 +2098,9 @@ compute_node :: proc(n: ^dompkg.Node, inherit: Computed, vars: map[string]string
     comp.has_color = false
     comp.has_font_family = false
 
+    old_cq_node, old_cq_styles := g_cq_node, g_cq_styles
+    g_cq_node, g_cq_styles = n, styles
+    defer { g_cq_node, g_cq_styles = old_cq_node, old_cq_styles }
     elem_vars := vars // variáveis CSS visíveis a este nó (herdadas)
 
     when STYLEPROF { g_style_prof.nodes += 1 }
@@ -2191,7 +2205,7 @@ compute_node :: proc(n: ^dompkg.Node, inherit: Computed, vars: map[string]string
                 if w,k := font_weight_token(v,inherit.weight); k do comp.weight=w
             }
         }
-        if n.kind == .Element && n.tag == "html" do g_root_font_size = comp.font_size
+        if n.kind == .Element && n.tag == "html" { g_root_font_size = comp.font_size; g_root_lh_px = comp.font_size * comp.line_height }
         if comp.text_align == .Match_Parent do comp.text_align = align_physical(inherit.text_align, inherit.direction)
         resolve_animation(&comp, merged, kf, elem_vars, viewport_w, viewport_h)
         collect_svg_css(&comp, merged, elem_vars, viewport_w, viewport_h)
@@ -2362,6 +2376,7 @@ compute_node :: proc(n: ^dompkg.Node, inherit: Computed, vars: map[string]string
     comp.style_fp = dompkg.style_fingerprint(n)
     style_prof_add(.Finger, sp_fp)
     comp.style_kids_ver = n.kids_ver
+    g_cq_vars[n] = elem_vars
     styles[n] = comp
 
     child_inherit := comp
@@ -3313,6 +3328,9 @@ computed_initial :: proc() -> Computed {
 }
 
 apply_decls :: proc(comp: ^Computed, raw_decls: map[string]string, vars: map[string]string, vw: f32 = 1280, vh: f32 = 720, node: ^dompkg.Node = nil, parent: ^Computed = nil, ua: ^Computed = nil) {
+    saved_font := g_length_font
+    g_length_font = comp
+    defer g_length_font = saved_font
     decls := raw_decls
     parent_source,ua_source:=parent,ua
     if css_wide_present(decls) && (parent_source==nil || ua_source==nil) {
@@ -4916,14 +4934,16 @@ apply_decls :: proc(comp: ^Computed, raw_decls: map[string]string, vars: map[str
         nml := strings.trim_space(nm)
         comp.container_name = css_value_keyword(strings.to_lower(nml, context.temp_allocator), "none initial unset revert") ? "" : nml
         tpl := strings.to_lower(strings.trim_space(tp), context.temp_allocator)
-        comp.container_inline = tpl == "inline-size" || tpl == "size"
-        comp.container_size = tpl == "size"
+        comp.container_scroll = strings.contains(tpl, "scroll-state")
+        comp.container_inline = strings.contains(tpl, "inline-size") || css_value_word(tpl, "size")
+        comp.container_size = css_value_word(tpl, "size")
     }
 
     if v, ok := decls["container-type"]; ok {
         lv := strings.to_lower(strings.trim_space(resolve_var(v, vars)), context.temp_allocator)
-        comp.container_inline = lv == "inline-size" || lv == "size"
-        comp.container_size = lv == "size"
+        comp.container_scroll = strings.contains(lv, "scroll-state")
+        comp.container_inline = strings.contains(lv, "inline-size") || css_value_word(lv, "size")
+        comp.container_size = css_value_word(lv, "size")
     }
     if v, ok := decls["container-name"]; ok {
         nm := strings.trim_space(resolve_var(v, vars))
@@ -5500,6 +5520,10 @@ parse_len_linear :: proc(value: string, fs: f32, vw: f32 = 1280, vh: f32 = 720) 
 // Suporta calc(...) via eval_calc_expr. vw/vh usam o viewport padrão (1280×720).
 // Query-relative font units use the selected container's metrics.
 container_length_parse :: proc(value: string, c: Computed) -> (f64, bool) {
+    saved_font := g_length_font
+    metrics := c
+    g_length_font = &metrics
+    defer g_length_font = saved_font
     old_lh := g_cur_lh_px
     g_cur_lh_px = c.font_size * c.line_height
     defer g_cur_lh_px = old_lh
@@ -5596,17 +5620,13 @@ parse_len :: proc(value: string, fs: f32, vw: f32 = 1280, vh: f32 = 720) -> (px:
     case "q":      return f32(n) * (96.0 / 101.6) * g_zoom, false, true // 1Q = ¼mm
     case "rem":    return f32(n) * rem_px(), false, true // base = font-size da RAIZ (já escalado)
     case "em":     return f32(n) * fs, false, true // fs já vem escalado (herdado)
-    // ex = altura do 'x'. Sem métricas reais da fonte aqui, usamos a aproximação
-    // padrão de 0.5em (comum em navegadores p/ fontes sem as tabelas). fs já vem
-    // escalado (herdado). `ch` fica de fora: depende de font-size-adjust p/ casar
-    // com browsers em alguns reftests e não é necessário pelos alvos atuais.
-    case "ex":     return f32(n) * fs * 0.5, false, true
-    // lh = a line-height COMPUTADA do próprio elemento (CSS Values 4). O Tailwind v4
-    // usa em `min-h-lh`/`h-lh` p/ dar a uma caixa a altura de UMA linha (a linha
-    // vazia de um bloco de código, por exemplo). `rlh` (line-height da RAIZ) fica de
-    // fora de propósito: não rastreamos o valor da raiz aqui e chutá-lo seria pior
-    // que a declaração cair.
-    case "lh":     return f32(n) * (g_cur_lh_px > 0 ? g_cur_lh_px : fs * 1.3), false, true
+    // Font metric fallback when the selected font has no usable metrics.
+    case "ex": return f32(n) * fs * 0.5, false, true
+    case "ch": return f32(n) * css_ch_width(fs, g_length_font), false, true
+    case "lh": return f32(n) * (g_cur_lh_px > 0 ? g_cur_lh_px : fs * 1.3), false, true
+    case "rlh": return f32(n) * (g_root_lh_px > 0 ? g_root_lh_px : 16*g_zoom*1.3), false, true
+    case "cqw", "cqh", "cqi", "cqb", "cqmin", "cqmax":
+        return f32(n) * cq_unit_base(unit, vw, vh) / 100, false, true
     case "%":      return f32(n) / 100, true, true
     // Unidades de VIEWPORT. As variantes small/large/dynamic (`sv*`/`lv*`/`dv*`)
     // existem por causa da barra de URL retrátil do mobile: elas diferem quando o
@@ -8654,7 +8674,7 @@ value_has_unsupported_unit :: proc(v: string) -> bool {
         end := csspkg.scan_number_end(name, 0, true)
         if end == 0 || end == len(name) do continue
         switch name[end:] {
-        case "ch", "rlh", "cqw", "cqh", "cqi", "cqb", "cqmin", "cqmax": return true
+        case "cap", "ic", "rcap", "rex", "rch", "ric": return true
         }
     }
 }

@@ -235,6 +235,7 @@ css_wide_copy :: proc(dst, src: ^Computed, prop: string) -> bool {
     case "container-type":
         dst.container_inline = src.container_inline
         dst.container_size = src.container_size
+        dst.container_scroll = src.container_scroll
     case "container-name":
         dst.container_name = src.container_name
     case "content-visibility":
