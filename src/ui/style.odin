@@ -2201,7 +2201,7 @@ compute_node :: proc(n: ^dompkg.Node, inherit: Computed, vars: map[string]string
         // Keep the snapshot off the recursive style walk's stack, and only
         // allocate it for elements with interaction-dependent candidates.
         hover_base: ^Computed
-        if .Hover in node_passes {
+        if .Hover in node_passes && !g_selector_interaction.live {
             hover_base = new(Computed, context.temp_allocator)
             hover_base^ = comp
         }
@@ -2336,12 +2336,12 @@ compute_node :: proc(n: ^dompkg.Node, inherit: Computed, vars: map[string]string
         // deltas de PINTURA (sem re-layout). Ativado por frame em paint_box.
         style_prof_add(.Pseudo, sp_t); sp_t = style_prof_now()
         hov: map[string]string
-        if .Hover in node_passes {
+        if .Hover in node_passes && !g_selector_interaction.live {
             hov = collect_decls(n, rules, cands[:], viewport_w, .None, .Hover, styles, idx.pass_mask, comp.direction, elem_vars, comp.writing_mode)
         }
         defer delete(hov)
         defer style_prof_add(.Hover, sp_t)
-        if .Hover in node_passes {
+        if .Hover in node_passes && !g_selector_interaction.live {
             hc := hover_base^
             hover_vars := vars_with_decls(vars, hov, noinh)
             apply_decls(&hc, hov, hover_vars, viewport_w, viewport_h, n, parent_style, ua)
@@ -2379,6 +2379,7 @@ compute_node :: proc(n: ^dompkg.Node, inherit: Computed, vars: map[string]string
         }
     }
 
+    if g_selector_interaction.live do comp.hover = {}
     sp_fp := style_prof_now()
     comp.style_layout_fp = dompkg.style_fingerprint(n, true)
     comp.style_fp = dompkg.style_fingerprint(n)
@@ -2669,32 +2670,13 @@ selector_passes :: proc(sel: csspkg.Selector) -> Pass_Set {
     if len(sel.parts) == 0 do return {}
     last := sel.parts[len(sel.parts) - 1]
 
-    if last.state == .None {
-        // No passe com state==.None o collect_decls rejeita se QUALQUER composto
-        // exige estado (`.menu:hover .item` nunca vale no render estático). Como
-        // last.state já é .None aqui, basta olhar os ancestrais.
-        for i in 0 ..< len(sel.parts) - 1 {
-            if sel.parts[i].state != .None do return {}
-        }
-        #partial switch last.pseudo {
-        case .None, .Other:
-            return selector_has_interaction(sel) ? Pass_Set{.Plain, .Hover} : Pass_Set{.Plain}
-        case .Before:       return {.Before}
-        case .After:        return {.After}
-        case .FirstLetter:  return {.First_Letter}
-        case .Placeholder:  return {.Placeholder}
-        }
-        return {.Unknown}
-    }
-
-    // last.state != .None: só é aceito no passe daquele estado, e todo passe de
-    // estado usa want==.None — logo o pseudo-alvo tem de ser None/Other.
-    // (`::before:hover` não é coletado por passe nenhum hoje.)
-    if last.pseudo != .None && last.pseudo != .Other do return {}
-    #partial switch last.state {
-    case .Hover:  return {.Hover}
-    case .Focus:  return {.Focus}
-    case .Active: return {.Active}
+    #partial switch last.pseudo {
+    case .None, .Other:
+        return selector_has_interaction(sel) ? Pass_Set{.Plain, .Hover, .Focus, .Active} : Pass_Set{.Plain}
+    case .Before: return {.Before}
+    case .After: return {.After}
+    case .FirstLetter: return {.First_Letter}
+    case .Placeholder: return {.Placeholder}
     }
     return {.Unknown}
 }
@@ -3021,6 +3003,8 @@ when CASCADEPROBE {
 
 collect_decls :: proc(n: ^dompkg.Node, rules: ^[dynamic]csspkg.Rule, candidates: []int, viewport_w: f32, want: csspkg.Pseudo_Kind = .None, state: csspkg.Element_State = .None, styles: ^map[^dompkg.Node]Computed = nil, masks: []Pass_Set = nil, inherited_dir: Directionality = .Ltr, inherited_vars: map[string]string = nil, inherited_mode: Writing_Mode = .Horizontal, noinh: []Noinherit_Prop = nil) -> map[string]string {
     Win :: Cascade_Win
+    interaction := g_selector_interaction
+    if state != .None do interaction = Selector_Interaction{node = n, state = state}
     // Não reduzir antes do rollback: precisamos inclusive dos perdedores da camada.
     originals := make(map[string][dynamic]Win, context.temp_allocator)
     retain :: proc(all: ^map[string][dynamic]Win, prop: string, w: Win) {
@@ -3069,7 +3053,7 @@ collect_decls :: proc(n: ^dompkg.Node, rules: ^[dynamic]csspkg.Rule, candidates:
     for ri in candidates {
         if filter {
             m := masks[ri]
-            if pass not_in m && .Unknown not_in m && !(state == .Hover && .Plain in m) do continue
+            if pass not_in m && .Unknown not_in m && !(state != .None && .Plain in m) do continue
         }
         rule := &rules[ri]
         vh_mq := g_viewport_h > 0 ? g_viewport_h : 720 // ver a nota no g_viewport_h
@@ -3087,22 +3071,9 @@ collect_decls :: proc(n: ^dompkg.Node, rules: ^[dynamic]csspkg.Rule, candidates:
             last := sel.parts[len(sel.parts) - 1]
             tp := last.pseudo
             accept := want == .None ? (tp == .None || tp == .Other) : (tp == want)
-            // estado (:hover/:focus/:active): só casa no pass do mesmo estado.
-            // Assim regras :hover NÃO entram no estilo normal (antes vazavam
-            // como se fossem sempre ativas).
-            if last.state != state && !(state == .Hover && last.state == .None) do accept = false
-            // estado num compound ANCESTRAL (ex.: `.dropdown:hover .content` ou
-            // `.dropdown:focus-within .content`): a regra só vale quando o ANCESTRAL
-            // está no estado — nunca no render estático. Sem isto o estado só era
-            // checado no compound-alvo (last), então a regra de revelar vazava e o
-            // menu dropdown aparecia SEMPRE (gutenberg: menu "About" despejado sobre
-            // a página). No pass estático (state=None) rejeita qualquer estado.
-            if accept && state == .None {
-                for p in sel.parts do if p.state != .None { accept = false; break }
-            }
             if !accept do continue
             when STYLEPROF { sp_r := style_prof_now() }
-            sel_hit := selector_style_scope_matches(sel, n) && selector_matches_node(sel, n, nil, Selector_Interaction{n, state})
+            sel_hit := selector_style_scope_matches(sel, n) && selector_matches_node(sel, n, nil, interaction)
             when STYLEPROF { style_prof_rule(ri, sel, sp_r, sel_hit) }
             if sel_hit {
                 if !matched || csspkg.specificity_compare(sel.specificity, best) > 0 do best = sel.specificity
@@ -3150,7 +3121,7 @@ collect_decls :: proc(n: ^dompkg.Node, rules: ^[dynamic]csspkg.Rule, candidates:
 
     when STYLEPROF { style_prof_sub(0, sp_c); sp_c = style_prof_now() }
     // style="" inline: vence layers dentro da mesma importância (só no próprio elemento)
-    if style, ok := n.attrs["style"]; ok && want == .None && (state == .None || state == .Hover) {
+    if style, ok := n.attrs["style"]; ok && want == .None {
         decl_order: []csspkg.Decl_Position
         inline := csspkg.parse_decls(style, context.temp_allocator, &decl_order)
         for d in decl_order {
@@ -7349,9 +7320,14 @@ relational_matches :: proc(root: ^dompkg.Node, selectors: []csspkg.Selector) -> 
 }
 
 Selector_Interaction :: struct {
-    node: ^dompkg.Node,
+    node: ^dompkg.Node, // compatibility for explicit single-state probes
     state: csspkg.Element_State,
+    hover, focus, active: ^dompkg.Node,
+    focus_visible: bool,
+    live: bool,
 }
+
+@(thread_local) g_selector_interaction: Selector_Interaction
 
 // Slot assignments preserve light-tree ownership. Only :host can select the host.
 selector_style_scope_matches :: proc(sel: csspkg.Selector, n: ^dompkg.Node) -> bool {
@@ -7519,7 +7495,7 @@ compound_matches_node :: proc(c: csspkg.Compound, n: ^dompkg.Node, scope: ^dompk
     // A duplicação dos testes de tag/id com csspkg.compound_matches é
     // deliberada: a versão do pacote css continua correta sozinha (é o que os
     // testes de css_test.odin exercitam), aqui eles são só um pré-filtro.
-    if c.state != .None && (n != interaction.node || c.state != interaction.state) do return false
+    if !interaction_matches(c, n, interaction) do return false
     if c.scope_req {
         if scope != nil { if n != scope do return false
         } else {

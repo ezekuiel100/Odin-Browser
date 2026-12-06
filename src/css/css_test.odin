@@ -860,7 +860,16 @@ test_parse_is_where :: proc(t: ^testing.T) {
     testing.expect_value(t, rules[1].selectors[0].spec, 0)   // :where não pontua
     testing.expect(t, len(rules[1].selectors[0].parts[0].ors) == 2, ":where guarda os compostos")
     testing.expect_value(t, rules[2].selectors[0].spec, 11)  // h1(1) + :is(.x)(10)
-    testing.expect(t, len(rules[3].selectors[0].parts[0].ors) == 0, ":is(:hover) sem restrição vira não-resolvido")
+    c3 := rules[3].selectors[0].parts[0]
+    testing.expect(t, !c3.is_unresolved && !c3.pseudo_only && !c3.never, ":is(:hover) preserva condição dinâmica")
+    if testing.expect_value(t, len(c3.ors), 1) {
+        if testing.expect_value(t, len(c3.ors[0].parts), 1) {
+            testing.expect_value(t, c3.ors[0].parts[0].state, Element_State.Hover)
+            testing.expect_value(t, c3.ors[0].parts[0].states, (bit_set[Element_State]{.Hover}))
+        }
+        testing.expect(t, c3.ors[0].or_group_end)
+    }
+    testing.expect_value(t, rules[3].selectors[0].specificity, ([3]int{0, 1, 0}))
     // :is(div p) é um seletor complexo AGORA suportado → guarda 1 seletor de 2 partes
     c4 := rules[4].selectors[0].parts[0]
     testing.expect(t, len(c4.ors) == 1 && len(c4.ors[0].parts) == 2, ":is(div p) resolve como seletor complexo")
@@ -879,11 +888,19 @@ test_where_complexo_resolve :: proc(t: ^testing.T) {
     testing.expect(t, len(sel.parts) == 2 && sel.combs[0] == .Child, ".divide-y > alvo")
     testing.expect(t, len(sel.parts[1].nots) == 1, "alvo é :not(:last-child)")
     testing.expect_value(t, rules[0].selectors[0].spec, 0) // :where não pontua
-    // argumento trivial (:where(:hover)) sem restrição → casa nada
+    // :where(:hover) preserva o estado para a UI, mas não soma especificidade.
     rules2, _ := parse(":where(:hover){color:red}")
     defer free_rules(&rules2)
     c2 := rules2[0].selectors[0].parts[0]
-    testing.expect(t, c2.is_unresolved && c2.pseudo_only, ":where(:hover) solto casa nada")
+    testing.expect(t, !c2.is_unresolved && !c2.pseudo_only && !c2.never, ":where(:hover) resolve")
+    if testing.expect_value(t, len(c2.ors), 1) {
+        if testing.expect_value(t, len(c2.ors[0].parts), 1) {
+            testing.expect_value(t, c2.ors[0].parts[0].state, Element_State.Hover)
+            testing.expect_value(t, c2.ors[0].parts[0].states, (bit_set[Element_State]{.Hover}))
+        }
+        testing.expect(t, c2.ors[0].or_group_end)
+    }
+    testing.expect_value(t, rules2[0].selectors[0].specificity, ([3]int{0, 0, 0}))
 }
 
 @(test)
@@ -924,8 +941,6 @@ test_seletores_degenerados :: proc(t: ^testing.T) {
         "[]",          // seletor de atributo vazio
         "::selection",          // pseudo-elemento que não renderizamos
         "::-webkit-scrollbar",  // pseudo-elemento vendor
-        ":is(:hover)",          // :is() de argumento não restritivo
-        ":where(:focus)",
     }
     // {tag, classe, id} de elementos comuns que JAMAIS podem ser casados por eles.
     plain := [?][3]string{
@@ -945,6 +960,32 @@ test_seletores_degenerados :: proc(t: ^testing.T) {
                     testing.expectf(t, !matched, "seletor degenerado %q casou <%s> (deveria casar NADA)", sel_src, el[0])
                 }
             }
+        }
+    }
+    // Estados válidos não são degenerados: o parser preserva a condição;
+    // compound_matches só filtra a estrutura, e o matching da UI avalia o estado.
+    for c in ([]struct { text: string, state: Element_State, spec: [3]int }{
+        {":is(:hover)", .Hover, {0, 1, 0}},
+        {":where(:focus)", .Focus, {0, 0, 0}},
+    }) {
+        sel, ok := parse_complex(c.text)
+        if !testing.expect(t, ok, c.text) do continue
+        defer free_selector(&sel)
+        testing.expect_value(t, sel.specificity, c.spec)
+        if !testing.expect_value(t, len(sel.parts), 1) do continue
+        p := sel.parts[0]
+        testing.expect(t, !p.is_unresolved && !p.pseudo_only && !p.never, c.text)
+        testing.expect_value(t, p.states, (bit_set[Element_State]{}))
+        if !testing.expect_value(t, len(p.ors), 1) do continue
+        testing.expect(t, p.ors[0].or_group_end)
+        if !testing.expect_value(t, len(p.ors[0].parts), 1) do continue
+        arg := p.ors[0].parts[0]
+        testing.expect_value(t, arg.state, c.state)
+        testing.expect_value(t, arg.states, (bit_set[Element_State]{c.state}))
+        testing.expect(t, !arg.never && !arg.pseudo_only)
+        for el in plain {
+            classes := el[1] != "" ? []string{el[1]} : []string{}
+            testing.expect(t, compound_matches(p, el[0], classes, el[2]), c.text)
         }
     }
     // Assimetria PROPOSITAL: `::before`/`::after` "soltos" DEVEM casar todo elemento

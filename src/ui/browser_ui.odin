@@ -45,6 +45,11 @@ TAB_MAX_W : f32 : 220
 // ── Estado ──────────────────────────────────────────────────────────────────
 
 Tab :: struct {
+    interaction, style_interaction: Selector_Interaction,
+    interaction_root: ^dompkg.Node,
+    interaction_navigation: u64,
+    interaction_focus_request: bool,
+    interaction_focus_revision: u64,
     id:      u64,            // identificador estável (índices mudam ao fechar abas)
     opener:  u64,            // id da aba que a abriu com o botão do meio (0 = nenhuma)
     title:   string,
@@ -261,6 +266,12 @@ tab_drop_rules :: proc(tab: ^Tab) {
 // Parsed rules own their strings and survive the frame's temporary allocator.
 restyle_tab :: proc(tab: ^Tab, vw, vh: f32) {
     if tab.dom == nil { tab.zoom_applied = g_zoom; return }
+    interaction_prepare(tab)
+    interaction_pull_focus(tab)
+    saved_interaction := g_selector_interaction
+    g_selector_interaction = tab.interaction
+    defer g_selector_interaction = saved_interaction
+    defer tab.style_interaction = tab.interaction
     if tab.vm != nil && tab.cssom_revision != tab.vm.cssom_revision {
         text := strings.clone(collect_page_css(tab.dom, tab.url))
         tab_drop_rules(tab)
@@ -291,6 +302,7 @@ restyle_tab :: proc(tab: ^Tab, vw, vh: f32) {
     } else if tab.zoom_applied != g_zoom || tab.style_vw != vw || tab.style_vh != vh || tab.style_dark != g_prefers_dark {
         reason = .Full_Env
     }
+    if tab.interaction != tab.style_interaction do reason = .Full_Env
     // Stable container measurements allow ordinary DOM invalidation. A new
     // measurement can change styles outside the mutated branch, so retain
     // the full fallback when layout inputs actually differ.
@@ -376,6 +388,9 @@ restyle_tab :: proc(tab: ^Tab, vw, vh: f32) {
         }
         animation_restore_tree(tab.layout, old_layout)
         scroll_restore_tree(tab.layout, old_layout)
+        controls := make(map[^dompkg.Node]^Box, context.temp_allocator)
+        interaction_form_boxes(old_layout, &controls)
+        interaction_restore_forms(tab.layout, controls)
     }
     if previous != nil do free_styles(previous)
     if !repaint do free_layout(old_layout)
@@ -1257,7 +1272,9 @@ icon_btn_at :: proc(dl: ^im.DrawList, bx, y: f32, glyph: cstring) {
 // ── Conteúdo (viewport) ─────────────────────────────────────────────────────
 
 tab_needs_restyle :: proc(tab: ^Tab, vw, vh: f32) -> bool {
-    return tab.zoom_applied != g_zoom || tab.style_vw != vw ||
+    interaction_prepare(tab)
+    interaction_pull_focus(tab)
+    return tab.interaction != tab.style_interaction || tab.zoom_applied != g_zoom || tab.style_vw != vw ||
         tab.style_vh != vh || tab.style_dark != g_prefers_dark
 }
 
@@ -1373,7 +1390,15 @@ draw_content :: proc(s: ^State) {
             auto_d := autoscroll_prepare(s)
 
             loading_trace_stage("page-paint")
+            interaction_paint := Interaction_Paint{styles = tab.styles}
+            if tab.interaction_focus_request do interaction_paint.focus_request = tab.interaction.focus
+            s.tabs[s.active].interaction_focus_request = false
+            previous_paint := g_interaction_paint
+            g_interaction_paint = &interaction_paint
             paint_layout(s, tab.layout)
+            g_interaction_paint = previous_paint
+            interaction_after_paint(&s.tabs[s.active], interaction_paint)
+            interaction_push_focus(&s.tabs[s.active])
             loading_trace_stage("page-input")
 
             // Informa ao ImGui a altura total do documento p/ habilitar o scroll da
@@ -1451,6 +1476,13 @@ draw_content :: proc(s: ^State) {
             // POR ÚLTIMO: dispara handlers JS do clique. Pode liberar e reconstruir
             // tab.layout — por isso vem depois de todos os usos da cópia `tab` acima.
             // O layout novo entra em vigor no próximo frame (que re-copia o ponteiro).
+            if tab_needs_restyle(&s.tabs[s.active], avail.x, avail.y) {
+                restyle_tab(&s.tabs[s.active], avail.x, avail.y)
+                tab = s.tabs[s.active]
+            }
+            flush_context := Interaction_Flush_Context{s = s, id = tab.id, navigation = tab.navigation_id, vw = avail.x, vh = avail.y}
+            js_style_flush_set(interaction_flush, &flush_context)
+            defer js_style_flush_set(nil, nil)
             jspkg.vm_begin_host_turn(vm, 50)
             loading_trace_stage("page-js")
             dispatch_page_click(s, avail.x, avail.y)
@@ -1480,7 +1512,7 @@ draw_content :: proc(s: ^State) {
                     // analytics/relógio custava compute_styles + build_layout
                     // INTEIROS por frame. Agora a varredura O(nós) do fingerprint
                     // decide (ordens de grandeza mais barata que o restyle).
-                    if atab.dom != nil && dompkg.fingerprint(atab.dom) != atab.dom_fp {
+                    if atab.dom != nil && (dompkg.fingerprint(atab.dom) != atab.dom_fp || tab_needs_restyle(atab, avail.x, avail.y)) {
                         restyle_tab(atab, avail.x, avail.y)
                     }
                 }

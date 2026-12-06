@@ -9234,7 +9234,11 @@ paint_text_input :: proc(b: ^Box, screen: im.Vec2, eff: f32) {
     im.BeginDisabled(b.ctrl_disabled)
     defer im.EndDisabled()
 
-    id := fmt.ctprintf("##ti_%p", b)
+    im.PushIDPtr(rawptr(b.node))
+    defer im.PopID()
+    id := cstring("##text-input")
+    if g_interaction_paint != nil && g_interaction_paint.focus_request == b.node do im.SetKeyboardFocusHere()
+    defer interaction_widget(b.node)
 
     // área interna (dentro de borda + padding)
     ix := screen.x + b.border_w[3] + b.padding[3]
@@ -9996,6 +10000,7 @@ paint_box :: proc(pt: ^Painter, s: ^State, b: ^Box, ox, oy: f32, opa: f32 = 1.0,
     b.x_paint_origin=screen
     over := x_mouse_over(b, screen, ox2, oy2) && !b.pe_none
     b.x_hovered = over
+    if over && !b.invisible do interaction_paint_hit(b.node)
     if over && b.cursor != .Auto do im.SetMouseCursor(cursor_to_imgui(b.cursor))
     when PAINTPROF { pp_mark(1, &pp_ts) }
 
@@ -10794,6 +10799,7 @@ paint_inline_content :: proc(pt: ^Painter, s: ^State, b: ^Box, ox, oy: f32, opa:
         if it.hidden || (it.invisible && it.kind != .InlineBox) do continue // retain layout for hidden text
         px := cs.x + it.x
         py := cs.y + it.y
+        if g_interaction_paint != nil && !b.pe_none && it.kind != .InlineBox do interaction_inline_hit(b, &it, it.source, 0, cs)
         switch it.kind {
         case .Break:
         case .Word:

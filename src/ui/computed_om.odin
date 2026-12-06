@@ -70,9 +70,41 @@ Box_Ref :: struct { b: ^Box, ox, oy: f32 }
 // A árvore de layout desta fonte já tem GEOMETRIA (passou por layout_box)?
 @(private = "file", thread_local) g_js_laid_out: bool
 
+// Synchronous CSSOM interaction barrier. Bind AFTER js_style_source_set and
+// before running page JS; unbind before its context/VM/DOM can be destroyed.
+// The borrowed context must be stable for that scope: never pass ^Tab from a
+// dynamic array. Pass stable app state + tab/navigation identity instead, and
+// resolve/validate the current tab in the callback (including the queried node's
+// document). A stack context is safe only while its caller remains active.
+// The callback pulls VM focus, compares interaction/style_interaction and calls
+// restyle_tab if dirty. It MUST publish the resulting map/layout through
+// js_style_source_set before returning: restyle may have freed the old source.
+// If the owner disappeared, call js_style_source_clear instead. No callback may
+// execute page JS while replacing the source. Reentrant CSSOM reads skip flush.
+JS_Style_Flush :: #type proc(data: rawptr, node: ^dompkg.Node)
+@(private = "file", thread_local) g_js_flush: JS_Style_Flush
+@(private = "file", thread_local) g_js_flush_data: rawptr
+@(private = "file", thread_local) g_js_flushing: bool
+
+js_style_flush_set :: proc(callback: JS_Style_Flush, data: rawptr) {
+    g_js_flush = callback
+    g_js_flush_data = data
+}
+
+@(private = "file")
+js_style_flush :: proc(node: ^dompkg.Node) {
+    if !g_js_have || g_js_flush == nil || g_js_flushing do return
+    g_js_flushing = true
+    defer g_js_flushing = false
+    g_js_flush(g_js_flush_data, node)
+}
+
 // `laid_out`: passe true quando o chamador ACABOU de rodar layout_box sobre esta
 // árvore (evita o flush redundante do box_of).
 js_style_source_set :: proc(styles: map[^dompkg.Node]Computed, layout: ^Box, vw, vh: f32, laid_out := false) {
+    // A new source must not inherit another page's callback. During a flush,
+    // publication replaces freed maps/boxes but keeps the current binding.
+    if !g_js_flushing do js_style_flush_set(nil, nil)
     g_js_styles = styles
     g_js_layout = layout
     g_js_have   = true
@@ -84,6 +116,7 @@ js_style_source_set :: proc(styles: map[^dompkg.Node]Computed, layout: ^Box, vw,
 }
 
 js_style_source_clear :: proc() {
+    js_style_flush_set(nil, nil)
     svg_css_clear()
     g_js_styles = nil
     g_js_layout = nil
@@ -253,6 +286,7 @@ js_element_box :: proc(node: ^dompkg.Node) -> (cw, ch, bw, bh, pad_x, pad_y: f32
 // ok=false quando o nó não gera caixa (display:none, fora do fluxo de layout) —
 // o js devolve o DOMRect zerado nesse caso, como o navegador.
 js_element_rect :: proc(node: ^dompkg.Node) -> (x, y, w, h: f32, ok: bool) {
+    if node != nil do js_style_flush(node)
     if node == nil || !g_js_have do return 0, 0, 0, 0, false
     r, found := box_ref_of(node)
     if !found || r.b == nil {
@@ -277,6 +311,7 @@ js_element_rect :: proc(node: ^dompkg.Node) -> (x, y, w, h: f32, ok: bool) {
 // Métrica escalar (offsetWidth, clientHeight, scrollTop, …). Separada do rect
 // porque o js as lê uma a uma pelo get-hook do elemento.
 js_element_metric :: proc(node: ^dompkg.Node, which: string) -> (v: f32, ok: bool) {
+    if node != nil do js_style_flush(node)
     if node == nil || !g_js_have do return 0, false
     // `documentElement.clientWidth/Height` É o viewport, por spec — não a caixa do
     // <html> (que pode ser mais curta ou mais alta que a janela).
@@ -407,6 +442,7 @@ js_computed_style :: proc(node: ^dompkg.Node, prop: string) -> string {
 
 @(private = "file")
 js_computed_style_inner :: proc(node: ^dompkg.Node, prop: string) -> string {
+    if node != nil do js_style_flush(node)
     if node == nil || !g_js_have do return ""
     c, ok := g_js_styles[node]
     if !ok do return ""
@@ -826,6 +862,7 @@ inline_source_fragments :: proc(b:^Box,it:^Inline_Item,source:^Inline_Source,off
     }
 }
 js_element_fragment :: proc(node:^dompkg.Node,index:int) -> (x,y,w,h:f32,ok:bool) {
+    if node != nil do js_style_flush(node)
     if node==nil || !g_js_have || index<0 do return
     ref,boxed:=box_ref_of(node) // also flushes layout and constructs both indexes
     if boxed && ref.b!=nil {

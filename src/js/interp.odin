@@ -9,6 +9,7 @@ import "core:sort"
 import "core:strconv"
 import "core:strings"
 import "core:time"
+import dom "../dom"
 
 // ── objetos, arrays e funções ───────────────────────────────────────────────
 
@@ -455,6 +456,11 @@ Interp :: struct {
     with_used: bool,                       // algum `with` já executou: só então eval_call/delete procuram a
                                            // BASE de um identificador (o `this` de `f()` dentro do with)
     custom_elements: map[string]^Function, // registry de Web Components: tag → classe (customElements.define)
+    // Focus is borrowed from the DOM; mutations go through vm_set_focus.
+    dom_focus: ^dom.Node,
+    dom_focus_revision: u64, // increments only when node/visible changes
+    dom_focus_visible: bool,
+    dom_focus_keyboard: bool, // input modality supplied by the embedder
     document_node:   rawptr,               // ^dom.Node raiz (p/ upgrade de custom elements já no documento)
     all_asts:       [dynamic]^Node,   // ASTs de cada vm_run (handlers apontam p/ elas)
     owned_sources:  [dynamic]string,  // fontes clonadas (AST guarda fatias delas)

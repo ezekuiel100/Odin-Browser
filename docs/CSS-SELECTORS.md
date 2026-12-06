@@ -38,3 +38,33 @@ Validação: os oito pacotes de `test.ps1` passaram, totalizando 3.866 testes (1
 - [Selectors Level 4: erros e listas](https://www.w3.org/TR/selectors-4/#invalid)
 - [Selectors Level 4: atributos](https://www.w3.org/TR/selectors-4/#attribute-case)
 - [DOM: consultas com escopo](https://dom.spec.whatwg.org/#scope-match-a-selectors-string)
+
+
+## Estados dinâmicos e nesting
+
+A cascata preserva a conjunção de `:hover`, `:active`, `:focus`, `:focus-visible` e `:focus-within`. Hover, ativação e foco podem pertencer a elementos distintos. Hover/active alcançam ancestrais; focus exige o próprio elemento; focus-within inclui descendentes; focus-visible consulta a indicação de foco separadamente. Os argumentos funcionais de `:is`, `:where`, `:not`, `:has` e filtros `nth-child(... of S)` recebem o mesmo contexto. Nesting com pais dinâmicos usa o agrupamento `:is()` e a especificidade máxima da lista de pais.
+
+Na interface, o hit test da pintura alimenta o estado por aba, inclusive a proveniência de trechos inline, com clipping e transformação pelo caminho `x_mouse_rect`. Mudanças de estado passam pela cascata normal, permitindo alterações de layout, herança e pseudo-elementos, não somente deltas de cor. O caminho estático conserva a simulação histórica de hover para os renderizadores sem interação ao vivo. IDs de widgets de texto usam o nó DOM; buffers e checkbox states são preservados nas reconstruções de layout.
+
+`focus()`, `blur()` e `document.activeElement` mantêm o foco na VM. Durante a execução JS do frame interativo, leituras de estilo e geometria podem sincronizar foco e cascata. O callback resolve aba e navegação por identidade, em vez de guardar ponteiros para entradas de arrays realocáveis, e é desligado ao trocar/limpar a fonte CSSOM. A publicação durante o próprio flush conserva o callback e bloqueia recursão.
+
+Regressões: `interaction_states_test.odin` no CSS; `js_focus_test.odin` no JS; `selector_interaction_test.odin`, `interaction_runtime_test.odin` e `interaction_cssom_test.odin` na UI. Incluem combinações de estados, ancestrais, grupos funcionais, especificidade de nesting, foco síncrono, identidade de abas e proveniência inline.
+
+### Limites desta etapa
+
+- Mudanças de interação ainda usam recálculo completo de estilos/layout; invalidação seletiva por dependência de estado fica para uma etapa de performance.
+- `:focus-visible` usa uma heurística de ponteiro/teclado e controles editáveis, não uma implementação integral das heurísticas dos navegadores.
+- Tab/Shift+Tab seguem ordem DOM; valores positivos de tabindex ainda não são ordenados.
+- O foco DOM não dispara focus/blur/focusin/focusout, não implementa scroll automático e conserva limites de elegibilidade/visibilidade de controles.
+- O contexto dinâmico foi integrado à cascata da interface, não às consultas JS `matches/querySelector` nem ao fluxo de renderização headless. Esses caminhos não devem ser usados como prova de interação completa.
+- Não há alegação de conformidade integral de estados em shadow DOM, ativação por teclado ou formulários. Os seletores de estado de formulário (`:disabled`, `:checked`, validação etc.) não foram ampliados nesta etapa.
+
+### Verificação desta implementação
+
+- `odin check .`: aprovado.
+- `test.ps1`: 3.948 testes aprovados nos oito pacotes (206 CSS, 1.253 UI, 2.364 JS, 81 HTML, 6 rede, 20 Brotli, 10 WOFF2, 8 varfont).
+- Seis testes novos de parser repetidos com `ODIN_TEST_FAIL_ON_BAD_MEMORY=true`: aprovados.
+- Build otimizado de verificação: `_local/browser-interaction.exe`; `browser.exe` não foi substituído.
+- `layout-golden.ps1 -Browser _local/browser-interaction.exe`: 32 PASS, 0 FAIL, nenhuma referência alterada.
+- `paint-check.ps1 -Browser ./_local/browser-interaction.exe`: 111 PASS, 0 FAIL, incluindo suas suítes auxiliares.
+- WPT e teste manual de navegação/interação na janela não foram executados. Os testes headless acima são portões de regressão visual, não evidência de todo o novo fluxo interativo.

@@ -36,7 +36,7 @@ Pseudo_Kind :: enum u8 { None, Before, After, FirstLetter, Placeholder, Other }
 // regra vale sempre; os demais só quando o elemento está naquele estado (o
 // motor reavalia por frame na pintura). Condições estruturais e funcionais
 // ficam em campos próprios e são avaliadas contra o DOM.
-Element_State :: enum u8 { None, Hover, Focus, Active }
+Element_State :: enum u8 { None, Hover, Focus, Active, Focus_Visible, Focus_Within }
 
 // Seletor de atributo: [name] (Exists), [name=v], [name~=v] (palavra),
 // [name|=v] (v ou v-…), [name^=v], [name$=v], [name*=v].
@@ -87,7 +87,8 @@ Compound :: struct {
     is_unresolved: bool,        // :is()/:where() com argumento não avaliável (ver pseudo_only)
     pseudo:      Pseudo_Kind,   // pseudo-elemento alvo (::before/::after/…)
     pseudo_only: bool,          // pseudo Other sem tag/classe/id (ex.: ::placeholder): casa com nada
-    state:       Element_State, // :hover/:focus/:active exigido (None = sempre)
+    state:       Element_State, // legado: primeiro estado encontrado, None se ausente
+    states: bit_set[Element_State], // exigências AND; nunca inclui None
     // Casa NADA, tenha o composto o que tiver. Duas origens (ver
     // pseudo_never_matches e parse_compound):
     //   • pseudo-classe de ESTADO que é FALSA num render estático (`:target`,
@@ -641,25 +642,16 @@ combine_nested_selector :: proc(parent, nested: string) -> string {
     if !selectors_valid(parent) do return parent // invalid outer lists cannot be rescued by forgiving :is()
     ps := strings.trim_space(parent)
     simple := false
-    has_states := false
     parents := split_selector_list_top(parent)
-    for pp in parents {
-        sel, ok := parse_complex(strings.trim_space(pp))
+    if len(parents) == 1 {
+        sel, ok := parse_complex(strings.trim_space(parents[0]))
         if ok {
-            if len(parents) == 1 do simple = len(sel.parts) == 1 && sel.parts[0].pseudo == .None
-            for p in sel.parts do if p.state != .None || p.is_unresolved do has_states = true
+            simple = len(sel.parts) == 1 && sel.parts[0].pseudo == .None
             free_selector(&sel)
         }
     }
-    variants := parents
-    if !has_states {
-        if !simple do ps = strings.concatenate({":is(", ps, ")"}, context.temp_allocator)
-        variants = make([]string, 1, context.temp_allocator)
-        variants[0] = ps
-    }
-    // Functional state matching is still limited in the selector engine.
-    // Retain its existing expansion/state routing for dynamic parents instead
-    // of hiding :hover/:focus inside an unresolved :is() group.
+    if !simple do ps = strings.concatenate({":is(", ps, ")"}, context.temp_allocator)
+    variants := []string{ps}
     sb := strings.builder_make(context.temp_allocator)
     first := true
     for np in split_selector_list_top(nested) {
@@ -1504,29 +1496,34 @@ parse_compound :: proc(key: string) -> (Compound, bool) {
                     lead := Combinator.Descendant
                     if is_has { lead, pt = split_leading_combinator(pt) }
                     if pt == "" do continue
-                    if is_or && !selector_complex_valid(pt, false, 0) do continue
+                    if !selector_complex_valid(pt, false, 0) {
+                        if !is_or { group_ok = false; out.never = true }
+                        continue
+                    }
                     sel, ok := parse_complex(pt)
                     if !ok { group_ok = false; continue }
+                    // Pseudo-elements are not elements in functional selector lists.
+                    element_only := true
+                    for target in sel.parts {
+                        if target.pseudo == .Before || target.pseudo == .After ||
+                           target.pseudo == .FirstLetter || target.pseudo == .Placeholder ||
+                           (target.pseudo == .Other && target.pseudo_only) { element_only = false }
+                    }
+                    if !element_only {
+                        free_selector(&sel)
+                        if !is_or { group_ok = false; out.never = true }
+                        continue
+                    }
                     if specificity_compare(sel.specificity, best) > 0 do best = sel.specificity
                     if is_has {
                         append(&out.has, Has_Arg{lead = lead, sel = sel})
                         continue
                     }
-                    tgt := sel.parts[len(sel.parts) - 1]
-                    safe := len(sel.parts) > 1 || tgt.tag != "" || tgt.id != "" ||
-                            len(tgt.classes) > 0 || len(tgt.attrs) > 0 ||
-                            len(tgt.nth) > 0 || tgt.empty_req || tgt.defined_req || tgt.scope_req || tgt.never || (is_not && tgt.state != .None) ||
-                            tgt.ui_states != {} || len(tgt.nots) > 0 || len(tgt.ors) > 0 || len(tgt.has) > 0 || tgt.dir_req != .None
-                    if is_not && safe {
+                    if is_not {
                         append(&out.nots, sel)
-                    } else if keep_or && safe {
-                        append(&group, sel)
                     } else {
-                        free_selector(&sel)
+                        append(&group, sel)
                     }
-                    // Não interrompa: args posteriores ainda disputam o máximo,
-                    // inclusive quando o grupo inteiro será rejeitado no matching.
-                    if !safe do group_ok = false
                 }
                 if !is_where {
                     out.specificity = specificity_add(out.specificity, best)
@@ -1560,6 +1557,24 @@ parse_compound :: proc(key: string) -> (Compound, bool) {
                 out.specificity[2] += 1
             } else {
                 out.specificity[1] += 1
+            }
+            // Interaction requirements are independent AND constraints, not a
+            // pseudo-element target. Keep the first for legacy consumers only.
+            interaction: Element_State
+            if !double_colon {
+                switch strings.to_lower(name, context.temp_allocator) {
+                case "hover":         interaction = .Hover
+                case "focus":         interaction = .Focus
+                case "active":        interaction = .Active
+                case "focus-visible": interaction = .Focus_Visible
+                case "focus-within":  interaction = .Focus_Within
+                }
+            }
+            if interaction != .None {
+                out.states += {interaction}
+                if out.state == .None do out.state = interaction
+                i = p
+                continue
             }
             // pseudo-classe estrutural (:first-child/:nth-child…): registra e
             // segue parseando o composto (ex.: li:first-child:hover)
@@ -1665,15 +1680,6 @@ parse_compound :: proc(key: string) -> (Compound, bool) {
     if out.pseudo == .Other && is_ignored_pseudo_element(pseudo) {
         out.pseudo_only = true
     }
-
-    // estados de interação: a regra só vale quando o elemento está no estado.
-    // `focus-visible`/`focus-within` (prefixo "focus") também são estado de foco —
-    // sem isto NÃO viravam estado e a regra (ex.: `a:focus-visible{outline:2px #36c}`
-    // da Wikipedia) casava TODO `<a>` estaticamente → outline azul em toda âncora.
-    plo := strings.to_lower(pseudo, context.temp_allocator)
-    if      strings.equal_fold(pseudo, "hover")  do out.state = .Hover
-    else if strings.has_prefix(plo, "focus")     do out.state = .Focus
-    else if strings.equal_fold(pseudo, "active") do out.state = .Active
 
     // Compound "só pseudo" (sem tag/classe/id): NÃO pode casar com todos os
     // elementos. Sem isto, regras como `::placeholder{}` ou (fatal)

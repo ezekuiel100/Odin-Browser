@@ -81,6 +81,27 @@ declaration_order_nesting_keeps_tokens_and_dynamic_states :: proc(t: ^testing.T)
     defer free_keyframes(&dynamic_keys)
     testing.expect_value(t, len(dynamic_rules), 2)
     if len(dynamic_rules) != 2 do return
-    testing.expect_value(t, len(dynamic_rules[1].selectors), 2)
-    for s in dynamic_rules[1].selectors do testing.expect(t, s.parts[len(s.parts)-1].state == .Hover)
+    // & mantém a lista dos pais como um grupo :is(), sem expansão cartesiana.
+    if !testing.expect_value(t, len(dynamic_rules[1].selectors), 1) do return
+    s := dynamic_rules[1].selectors[0]
+    testing.expect_value(t, s.specificity, ([3]int{0, 2, 0}))
+    if !testing.expect_value(t, len(s.parts), 1) do return
+    group := s.parts[0]
+    testing.expect(t, !group.is_unresolved && !group.pseudo_only && !group.never)
+    testing.expect_value(t, group.state, Element_State.None)
+    testing.expect_value(t, group.states, (bit_set[Element_State]{}))
+    if !testing.expect_value(t, len(group.ors), 2) do return
+    for branch, i in group.ors {
+        testing.expect_value(t, branch.or_group_end, i == 1)
+        testing.expect_value(t, branch.specificity, ([3]int{0, 2, 0}))
+        if !testing.expect_value(t, len(branch.parts), 1) do continue
+        p := branch.parts[0]
+        if testing.expect_value(t, len(p.classes), 1) {
+            testing.expect_value(t, p.classes[0], i == 0 ? "x" : "y")
+        }
+        testing.expect_value(t, p.state, Element_State.Hover)
+        testing.expect_value(t, p.states, (bit_set[Element_State]{.Hover}))
+        testing.expect(t, !p.never && !p.pseudo_only)
+    }
+    testing.expect_value(t, dynamic_rules[1].decls["color"], "red")
 }

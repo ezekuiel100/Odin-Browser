@@ -6,11 +6,11 @@ import "core:strings"
 @(test)
 review_pseudo_specificity_single_parse_regressions :: proc(t: ^testing.T) {
     cases := []struct { text: string, want: [3]int }{
-        // Rejeitar :hover no matching não pode ocultar #id posterior.
+        // Preservar :hover para o matching da UI não pode ocultar #id posterior.
         {".x:is(:hover, #id)", {1, 1, 0}},
         {".x:is(#id, :hover)", {1, 1, 0}},
         {".x:not(:hover, #id):not(:focus)", {1, 2, 0}},
-        // Grupos adicionais aproximados no matching ainda somam especificidade.
+        // Grupos funcionais independentes somam suas contribuições de especificidade.
         {":is(.a):is(#id):matches(.b):-webkit-any(div)", {1, 2, 1}},
         {":where(#id):where(:not(#other)):is(.a)", {0, 1, 0}},
         {"div:has(> .a, + #id):has(~ .b)", {1, 1, 1}},
@@ -26,9 +26,24 @@ review_pseudo_specificity_single_parse_regressions :: proc(t: ^testing.T) {
     sel, ok := parse_complex(".x:is(:hover, #id)")
     testing.expect(t, ok)
     if ok {
-        testing.expect_value(t, len(sel.parts[0].ors), 0)
-        testing.expect(t, sel.parts[0].is_unresolved)
-        free_selector(&sel)
+        defer free_selector(&sel)
+        if !testing.expect_value(t, len(sel.parts), 1) do return
+        p := sel.parts[0]
+        testing.expect(t, !p.is_unresolved && !p.pseudo_only && !p.never)
+        if testing.expect_value(t, len(p.classes), 1) do testing.expect_value(t, p.classes[0], "x")
+        testing.expect_value(t, p.states, (bit_set[Element_State]{}))
+        if !testing.expect_value(t, len(p.ors), 2) do return
+        testing.expect(t, !p.ors[0].or_group_end && p.ors[1].or_group_end)
+        if testing.expect_value(t, len(p.ors[0].parts), 1) {
+            hover := p.ors[0].parts[0]
+            testing.expect_value(t, hover.state, Element_State.Hover)
+            testing.expect_value(t, hover.states, (bit_set[Element_State]{.Hover}))
+            testing.expect(t, !hover.never && !hover.pseudo_only)
+        }
+        if testing.expect_value(t, len(p.ors[1].parts), 1) {
+            testing.expect_value(t, p.ors[1].parts[0].id, "id")
+            testing.expect_value(t, p.ors[1].parts[0].states, (bit_set[Element_State]{}))
+        }
     }
 }
 

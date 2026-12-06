@@ -8,6 +8,7 @@ import "core:strings"
 import "core:testing"
 import "core:mem"
 import dom "../dom"
+import css "../css"
 import html "../html"
 
 @(private="file")
@@ -709,7 +710,15 @@ layout_boxes_own_nested_transform_resources :: proc(t: ^testing.T) {
     defer dom.free_tree(doc)
     tab := Tab{dom=doc, css_text=`div{width:100px;height:30px;transform:translateX(5px);animation:move 1s linear infinite} div:hover{transform:scale(2)} @keyframes move{from{transform:rotate(0deg)}to{transform:rotate(90deg)}}`}
     defer { free_layout(tab.layout); free_styles(tab.styles); tab_drop_rules(&tab); js_style_source_clear() }
-    restyle_tab(&tab, 400, 300)
+    // Exercise the compatibility hover payload too. Live tabs now compute the
+    // actual interaction in the ordinary cascade and intentionally clear it.
+    tab.rules, tab.kf = css.parse(tab.css_text)
+    tab.rules_ready = true
+    saved := g_selector_interaction
+    g_selector_interaction = {}
+    defer g_selector_interaction = saved
+    tab.styles, tab.page_bg = compute_styles(doc, &tab.rules, 400, 300, tab.kf[:])
+    tab.layout = build_layout(doc, tab.styles, "")
     index := make(map[^dom.Node]^Box, context.temp_allocator)
     test_style_box_index(tab.layout, &index)
     box := index[el(doc, "target")]
