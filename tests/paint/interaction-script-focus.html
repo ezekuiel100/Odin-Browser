@@ -1,0 +1,32 @@
+<!doctype html>
+<html><head><style>
+html,body { margin:0; background:white }
+button,input { position:absolute; left:20px; width:80px; height:30px; padding:0; border:0 }
+#a { top:20px } #b { top:60px }
+#a:focus { width:140px } #b:focus { width:160px }
+.status { position:absolute; left:300px; width:30px; height:20px; background:red }
+#first { top:20px } #second { top:50px } #events { top:80px } #blurred { top:110px }
+</style></head><body>
+<div id="parent"><button id="a"></button><input id="b"></div>
+<div class="status" id="first"></div><div class="status" id="second"></div>
+<div class="status" id="events"></div><div class="status" id="blurred"></div>
+<script>
+var a=document.getElementById('a'), b=document.getElementById('b'), log=[];
+function pass(id,ok){if(ok) document.getElementById(id).style.backgroundColor='lime'}
+document.addEventListener('focus',function(e){log.push('focus:'+e.target.id)},true);
+document.addEventListener('blur',function(e){log.push('blur:'+e.target.id)},true);
+document.addEventListener('focusin',function(e){log.push('in:'+e.target.id)});
+document.addEventListener('focusout',function(e){log.push('out:'+e.target.id)});
+setTimeout(function(){
+  a.focus();
+  pass('first',a.matches(':focus') && document.querySelector(':focus')===a &&
+    getComputedStyle(a).width==='140px' && a.getBoundingClientRect().width===140);
+  b.focus();
+  pass('second',!a.matches(':focus') && b.matches(':focus-visible') &&
+    document.querySelector('#parent:has(:focus-visible)')!==null && getComputedStyle(b).width==='160px');
+  b.blur();
+  pass('blurred',document.querySelector(':focus')===null && getComputedStyle(a).width==='80px' &&
+    getComputedStyle(b).width==='80px' && !document.getElementById('parent').matches(':focus-within'));
+  pass('events',log.join('|')==='focus:a|in:a|blur:a|out:a|focus:b|in:b|blur:b|out:b');
+},0);
+</script></body></html>

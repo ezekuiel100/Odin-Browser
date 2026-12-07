@@ -349,7 +349,7 @@ test_classlist_contains :: proc(t: ^testing.T) {
 // O matcher CSS completo (classes, ids, combinadores, :not...) é instalado
 // pelo pacote ui via @(init) e verificado nas páginas de teste headless.
 @(private = "file")
-stub_query :: proc(scope: ^dom.Node, selector: string, all: bool, out: ^[dynamic]^dom.Node) {
+stub_query :: proc(scope: ^dom.Node, selector: string, all: bool, out: ^[dynamic]^dom.Node, vm: ^Interp) {
     walk :: proc(n: ^dom.Node, tag: string, all: bool, out: ^[dynamic]^dom.Node) -> bool {
         if n.kind == .Element && n.tag == tag {
             append(out, n)

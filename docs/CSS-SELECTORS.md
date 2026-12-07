@@ -54,9 +54,8 @@ Regressões: `interaction_states_test.odin` no CSS; `js_focus_test.odin` no JS; 
 
 - Mudanças de interação ainda usam recálculo completo de estilos/layout; invalidação seletiva por dependência de estado fica para uma etapa de performance.
 - `:focus-visible` usa uma heurística de ponteiro/teclado e controles editáveis, não uma implementação integral das heurísticas dos navegadores.
-- Tab/Shift+Tab seguem ordem DOM; valores positivos de tabindex ainda não são ordenados.
-- O foco DOM não dispara focus/blur/focusin/focusout, não implementa scroll automático e conserva limites de elegibilidade/visibilidade de controles.
-- O contexto dinâmico foi integrado à cascata da interface, não às consultas JS `matches/querySelector` nem ao fluxo de renderização headless. Esses caminhos não devem ser usados como prova de interação completa.
+- O foco DOM ainda não implementa scroll automático e conserva limites de elegibilidade/visibilidade CSS de controles.
+- A integração das consultas JS, do headless, dos eventos de foco e de tabindex positivo foi ampliada na revisão abaixo.
 - Não há alegação de conformidade integral de estados em shadow DOM, ativação por teclado ou formulários. Os seletores de estado de formulário (`:disabled`, `:checked`, validação etc.) não foram ampliados nesta etapa.
 
 ### Verificação desta implementação
@@ -68,3 +67,21 @@ Regressões: `interaction_states_test.odin` no CSS; `js_focus_test.odin` no JS; 
 - `layout-golden.ps1 -Browser _local/browser-interaction.exe`: 32 PASS, 0 FAIL, nenhuma referência alterada.
 - `paint-check.ps1 -Browser ./_local/browser-interaction.exe`: 111 PASS, 0 FAIL, incluindo suas suítes auxiliares.
 - WPT e teste manual de navegação/interação na janela não foram executados. Os testes headless acima são portões de regressão visual, não evidência de todo o novo fluxo interativo.
+
+## Consultas, eventos de foco e headless — 07/12/2026
+
+`querySelector`, `querySelectorAll`, `matches` e `closest` recebem a VM da chamada e usam seus próprios alvos de hover, ativação e foco. O contexto se propaga por combinadores, `:is`, `:not`, `:has` e filtros `nth-child(... of S)`. Não depende da última fonte CSSOM publicada nem do estado de outra aba. Alvos removidos são conferidos contra o documento atual antes do matching.
+
+Mudanças de foco disparam `FocusEvent`: blur/focusout no alvo anterior, depois focus/focusin no novo, com relatedTarget e sem cancelamento. Focus/blur não borbulham; listeners de captura podem observá-los nos ancestrais. Focusin/focusout borbulham. addEventListener/removeEventListener distinguem a opção capture, e o dispatch mantém fases, stopPropagation, stopImmediatePropagation e a ancestralidade capturada antes dos handlers. Mudanças apenas de focus-visible não geram eventos adicionais. Redirecionamentos de foco nos handlers prevalecem sobre a solicitação anterior; a remoção do alvo não fabrica blur em um elemento desconectado. A entrega preserva o watchdog e o checkpoint de microtasks da tarefa externa.
+
+Tab/Shift+Tab priorizam tabindex positivo em ordem crescente, com empates estáveis na ordem DOM; em seguida vêm tabindex zero e controles naturalmente navegáveis. Valores negativos ficam fora da sequência, mas continuam disponíveis para foco por script. Ponteiro, teclado e script compartilham a elegibilidade básica, incluindo ancestrais hidden/inert e tipos de input.
+
+`--render` usa o estado de interação, o restyle e a barreira CSSOM da interface. Timers e handlers podem mudar foco e ler imediatamente estilos/geometria, mesmo sem mutação do DOM. Hit testing alimenta hover/active/foco antes dos listeners de clique. A injeção de clique inclui soltura do botão. Capturas de um frame podem drenar mudanças de interação com dt zero, com teto de 32 passadas; isso não avança os timers nem as animações. `--dumplayout` também considera o foco estabelecido pelos scripts de carga. Eventos de animação são copiados antes do dispatch, pois um handler pode provocar um rebuild síncrono e liberar as caixas antigas.
+
+Regressões: `src/ui/interaction_queries_test.odin`, os testes adicionais em `src/js/js_focus_test.odin`, `tests/paint/interaction-live.html` e `tests/paint/interaction-script-focus.html`. Execute `tools/check-css-interaction.ps1 -Browser <exe>` para verificar consultas, eventos, CSSOM, hover de ancestral, clique e soltura por pixels.
+
+Permanecem os limites de heurística de focus-visible, recálculo completo ao mudar interação, foco/retargeting em shadow DOM e elegibilidade CSS completa. Esta revisão não implementa scroll automático ao focar, todas as opções de listeners (como once/passive/signal) ou todas as regras de navegação por foco do HTML. Scripts de carga não têm um alvo de hover antes do primeiro hit test. A validação headless não substitui testes manuais de teclado e ponteiro na janela.
+
+Validação final: `test.ps1` passou nos oito pacotes, com 3.955 testes (206 CSS, 1.257 UI, 2.367 JS, 81 HTML, 6 rede, 20 Brotli, 10 WOFF2 e 8 varfont). As sete regressões novas passaram também com `ODIN_TEST_FAIL_ON_BAD_MEMORY=true`. O build otimizado `_local/browser-interaction-complete.exe` passou nos 32 goldens, sem alterar referências, nas 111 verificações principais de pintura e nas suítes auxiliares. `check-css-interaction.ps1` passou nos dez checks; a primeira versão de nove checks falhou em sete no `browser.exe` anterior.
+
+WPT selecionado `selectors`: 11 PASS / 1 FAIL / 0 ERROR. A falha `child-indexed-no-parent.html` conserva os 628 pixels diferentes registrados antes desta revisão. O WPT completo e a interação manual na janela não foram executados. Logs locais: `_local/focus-final-tests.log`, `_local/focus-*-memory.log`, `_local/focus-visual-final.log`, `_local/focus-goldens-final.log`, `_local/focus-paint-final.log` e `_local/focus-wpt-selectors.log`.

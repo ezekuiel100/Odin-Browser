@@ -204,6 +204,7 @@ Native_Fn :: proc(vm: ^Interp, this: Value, args: []Value) -> Value
 Listener :: struct {
     type: string,     // "click", ...
     fn:   ^Function,
+    capture: bool,
     prop: bool,       // veio de `el.onclick = fn` (propriedade) vs addEventListener.
                       // Reatribuir a propriedade SUBSTITUI o handler-propriedade anterior
                       // do mesmo tipo (evita acúmulo quando um componente re-renderiza).
@@ -461,6 +462,7 @@ Interp :: struct {
     dom_focus_revision: u64, // increments only when node/visible changes
     dom_focus_visible: bool,
     dom_focus_keyboard: bool, // input modality supplied by the embedder
+    dom_hover, dom_active: ^dom.Node, // borrowed pointer targets, supplied by the embedder
     document_node:   rawptr,               // ^dom.Node raiz (p/ upgrade de custom elements já no documento)
     all_asts:       [dynamic]^Node,   // ASTs de cada vm_run (handlers apontam p/ elas)
     owned_sources:  [dynamic]string,  // fontes clonadas (AST guarda fatias delas)
@@ -578,6 +580,7 @@ Interp :: struct {
     web_rstream_proto:  ^Object,          // ReadableStream (streams.odin)
     web_wstream_proto:  ^Object,          // WritableStream
     event_proto:        ^Object,          // Event.prototype (instâncias de new Event linkam aqui)
+    focus_event_proto:  ^Object,
     local_storage:   Storage, // localStorage — chave→valor de strings, em memória (storage.odin)
     session_storage: Storage, // sessionStorage
     pending_fetches: [dynamic]^Fetch_Req, // fetches em voo (threads; ver fetch.odin)

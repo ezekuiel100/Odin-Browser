@@ -33,7 +33,7 @@ test_focus_bindings_active_element :: proc(t: ^testing.T) {
         i.focus(); ok = ok && document.activeElement === i;
         i.remove(); ok = ok && document.activeElement === document.body;
         var descriptor = Object.getOwnPropertyDescriptor(document, 'activeElement');
-        ok && typeof descriptor.get === 'function' && events === 0;
+        ok && typeof descriptor.get === 'function' && events === 2;
     `)
     testing.expect_value(t, r, Value(true))
     testing.expect(t, vm.dom_focus == nil)
@@ -121,4 +121,80 @@ test_focus_active_element_fallback :: proc(t: ^testing.T) {
         ok && document.activeElement === null;
     `)
     testing.expect_value(t, r, Value(true))
+}
+
+@(test)
+test_focus_events_capture_bubble_related_and_modality :: proc(t: ^testing.T) {
+    root := focus_document(); defer dom.free_tree(root)
+    vm := vm_create_with_dom(root); defer vm_free(vm)
+    result := vm_run(vm, `(function(){
+        document.body.innerHTML = '<button id="a"></button><input id="b">';
+        var a = document.getElementById('a'), b = document.getElementById('b');
+        var log = [], invalid = false, bubbledFocus = 0;
+        function record(e) {
+            log.push(e.type + ':' + e.target.id + ':' + (e.relatedTarget ? e.relatedTarget.id : '-'));
+            invalid = invalid || e.cancelable || e.defaultPrevented;
+            e.preventDefault(); invalid = invalid || e.defaultPrevented;
+            if (e.type === 'blur') invalid = invalid || document.activeElement !== document.body;
+            if (e.type === 'focus') invalid = invalid || document.activeElement !== e.target;
+        }
+        document.addEventListener('focus', record, true);
+        document.addEventListener('blur', record, {capture:true});
+        document.addEventListener('focusin', record);
+        document.addEventListener('focusout', record);
+        document.addEventListener('focus', function(){ bubbledFocus++; });
+        a.focus(); a.focus(); b.focus(); b.blur();
+        return !invalid && bubbledFocus === 0 && log.join('|') ===
+            'focus:a:-|focusin:a:-|blur:a:b|focusout:a:b|focus:b:a|focusin:b:a|blur:b:-|focusout:b:-';
+    })()`)
+    testing.expect_value(t, result, Value(true))
+    // Only a focus-visible change: no second focus/focusin pair.
+    vm_run(vm, `var focusCount=0; var target=document.getElementById('a'); target.addEventListener('focus',function(){focusCount++}); target.focus();`)
+    vm_set_focus(vm, dom.find_first(root, "button"), true)
+    testing.expect_value(t, vm_run(vm, `focusCount`), Value(f64(1)))
+}
+
+@(test)
+test_focus_events_reentrant_redirect_and_removed_target :: proc(t: ^testing.T) {
+    root := focus_document(); defer dom.free_tree(root)
+    vm := vm_create_with_dom(root); defer vm_free(vm)
+    result := vm_run(vm, `(function(){
+        document.body.innerHTML = '<button id="a"></button><button id="b"></button><button id="c"></button>';
+        var a=document.getElementById('a'), b=document.getElementById('b'), c=document.getElementById('c');
+        var log=[];
+        a.focus();
+        a.addEventListener('blur', function(){ c.focus(); });
+        b.focus();
+        var ok = document.activeElement === c;
+        b.addEventListener('focus', function(){ c.focus(); });
+        b.addEventListener('focusin', function(){ log.push('stale'); });
+        b.focus();
+        ok = ok && document.activeElement === c && log.length === 0;
+        c.addEventListener('blur', function(){ log.push('removed'); });
+        c.remove();
+        return ok && document.activeElement === document.body && log.length === 0;
+    })()`)
+    testing.expect_value(t, result, Value(true))
+}
+
+@(test)
+test_focus_capture_removal_and_stop_propagation :: proc(t: ^testing.T) {
+    root := focus_document(); defer dom.free_tree(root)
+    vm := vm_create_with_dom(root); defer vm_free(vm)
+    result := vm_run(vm, `(function(){
+        document.body.innerHTML='<button></button>';
+        var b=document.getElementsByTagName('button')[0], log=[];
+        function removed(){log.push('removed');}
+        document.addEventListener('focus',removed,true);
+        document.removeEventListener('focus',removed,{capture:true});
+        document.addEventListener('focus',function(e){log.push('capture:'+e.eventPhase)},true);
+        b.addEventListener('focus',function(e){log.push('target:'+e.eventPhase);e.stopPropagation()},true);
+        b.addEventListener('focus',function(){log.push('same-target')});
+        b.addEventListener('focusin',function(e){e.stopImmediatePropagation();log.push('first')});
+        b.addEventListener('focusin',function(){log.push('second')});
+        document.addEventListener('focusin',function(){log.push('bubble')});
+        b.focus();
+        return log.join('|') === 'capture:1|target:2|same-target|first';
+    })()`)
+    testing.expect_value(t, result, Value(true))
 }

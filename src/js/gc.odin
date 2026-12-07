@@ -413,6 +413,7 @@ gc_collect :: proc(vm: ^Interp, roots: []Value = nil, active: ^Generator = nil, 
     gc_push(&g, vm.web_rstream_proto)
     gc_push(&g, vm.web_wstream_proto)
     gc_push(&g, vm.event_proto)
+    gc_push(&g, vm.focus_event_proto)
     for v in vm.pending_fetches {
         gc_push(&g, v.promise)
     }

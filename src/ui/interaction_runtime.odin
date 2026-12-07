@@ -1,6 +1,7 @@
 package ui
 
 import "core:strconv"
+import "core:strings"
 import dompkg "../dom"
 import js "../js"
 import im "../../vendor/imgui"
@@ -37,25 +38,13 @@ interaction_element :: proc(n: ^dompkg.Node) -> ^dompkg.Node {
 
 interaction_editable :: proc(n: ^dompkg.Node) -> bool {
     if n == nil do return false
-    if n.tag == "textarea" do return true
-    if n.tag == "input" {
-        switch n.attrs["type"] {
-        case "button", "submit", "reset", "checkbox", "radio", "hidden", "image": return false
-        }
-        return true
-    }
+    if n.tag == "textarea" || n.tag == "input" do return js.dom_focus_text_input(n)
     v, ok := n.attrs["contenteditable"]
-    return ok && v != "false"
+    return ok && (v == "" || strings.equal_fold(v, "true") || strings.equal_fold(v, "plaintext-only"))
 }
 
 interaction_focusable :: proc(n: ^dompkg.Node) -> bool {
-    if n == nil || n.kind != .Element do return false
-    if _, disabled := n.attrs["disabled"]; disabled do return false
-    if _, hidden := n.attrs["hidden"]; hidden do return false
-    if n.tag == "input" && n.attrs["type"] == "hidden" do return false
-    if _, ok := n.attrs["tabindex"]; ok do return true
-    if n.tag == "a" || n.tag == "area" { _, ok := n.attrs["href"]; return ok }
-    return n.tag == "input" || n.tag == "textarea" || n.tag == "button" || n.tag == "select" || interaction_editable(n)
+    return js.dom_focus_target(n)
 }
 
 interaction_pointer :: proc(state: ^Selector_Interaction, hit: ^dompkg.Node, pressed, down: bool) {
@@ -79,17 +68,30 @@ interaction_tab_candidates :: proc(n: ^dompkg.Node, styles: map[^dompkg.Node]Com
     visible := true
     if c, ok := styles[n]; ok do visible = !c.invisible
     if visible && interaction_focusable(n) {
-        index, ok := strconv.parse_int(n.attrs["tabindex"])
+        index, ok := strconv.parse_int(strings.trim_space(n.attrs["tabindex"]))
         if !ok || index >= 0 do append(out, n)
     }
     for child in n.children do interaction_tab_candidates(child, styles, out)
 }
 
-// DOM order for ordinary tabindex; positive tabindex is intentionally not sorted.
+// Positive tabindex first, ascending; ties and tabindex=0 retain DOM order.
 interaction_tab :: proc(tab: ^Tab, backwards: bool) {
     candidates := make([dynamic]^dompkg.Node, context.temp_allocator)
     interaction_tab_candidates(tab.dom, tab.styles, &candidates)
     if len(candidates) == 0 do return
+    for i := 1; i < len(candidates); i += 1 {
+        candidate := candidates[i]
+        rank, _ := strconv.parse_int(strings.trim_space(candidate.attrs["tabindex"]))
+        if rank <= 0 do continue
+        j := i
+        for j > 0 {
+            previous, _ := strconv.parse_int(strings.trim_space(candidates[j-1].attrs["tabindex"]))
+            if previous > 0 && previous <= rank do break
+            candidates[j] = candidates[j-1]
+            j -= 1
+        }
+        candidates[j] = candidate
+    }
     index := backwards ? 0 : -1
     for n, i in candidates do if n == tab.interaction.focus { index = i; break }
     index = backwards ? (index + len(candidates) - 1) % len(candidates) : (index + 1) % len(candidates)
@@ -166,7 +168,13 @@ interaction_pull_focus :: proc(tab: ^Tab) {
 
 interaction_push_focus :: proc(tab: ^Tab) {
     if tab.vm == nil do return
+    tab.vm.dom_hover = tab.interaction.hover
+    tab.vm.dom_active = tab.interaction.active
     js.vm_set_focus(tab.vm, tab.interaction.focus, tab.interaction.focus_visible)
+    // Event handlers may redirect focus. Pull the actual result rather than
+    // acknowledging a revision whose target differs from the tab's state.
+    tab.interaction.focus = tab.vm.dom_focus
+    tab.interaction.focus_visible = tab.vm.dom_focus_visible
     tab.vm.dom_focus_keyboard = tab.interaction.focus_visible && !interaction_editable(tab.interaction.focus)
     tab.interaction_focus_revision = tab.vm.dom_focus_revision
 }
@@ -176,6 +184,7 @@ Interaction_Flush_Context :: struct {
     s: ^State,
     id, navigation: u64,
     vw, vh: f32,
+    settle: bool, // offscreen rendering also resolves container-query feedback
 }
 
 interaction_flush :: proc(data: rawptr, node: ^dompkg.Node) {
@@ -190,10 +199,30 @@ interaction_flush :: proc(data: rawptr, node: ^dompkg.Node) {
         // Compare identities against the live tree, not through node.parent:
         // callers may retain nodes from a detached/previous document.
         if !interaction_contains(tab.dom, node) do return
-        if tab_needs_restyle(&tab, c.vw, c.vh) do restyle_tab(&tab, c.vw, c.vh)
+        if interaction_needs_restyle(&tab, c.vw, c.vh) {
+            restyle_tab(&tab, c.vw, c.vh)
+            if c.settle do interaction_settle_tab(&tab, c.vw, c.vh)
+        }
         return
     }
     js_style_source_clear()
+}
+
+interaction_needs_restyle :: proc(tab: ^Tab, vw, vh: f32) -> bool {
+    return tab_needs_restyle(tab, vw, vh) || tab.styles == nil || !tab.rules_ready ||
+        (tab.vm != nil && tab.cssom_revision != tab.vm.cssom_revision) ||
+        dompkg.fingerprint(tab.dom) != tab.dom_fp
+}
+
+interaction_settle_tab :: proc(tab: ^Tab, vw, vh: f32) {
+    saved := g_selector_interaction
+    g_selector_interaction = tab.interaction
+    defer g_selector_interaction = saved
+    settle_container_tree(tab.dom, &tab.rules, tab.kf[:], &tab.styles,
+        &tab.layout, tab.url, vw, vh, &tab.page_bg)
+    tab.container_inputs_fp = container_inputs_fingerprint(tab.styles)
+    tab.container_inputs_ready = true
+    js_style_source_set(tab.styles, tab.layout, vw, vh)
 }
 
 // Same provenance slicing as CSSOM fragments. A coalesced word can contain

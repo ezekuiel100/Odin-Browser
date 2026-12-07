@@ -29,10 +29,10 @@ import net "../net"    // p/ buscar <script src> injetado dinamicamente (chunk w
 // implementação aqui via @(init). Contrato: coleta em `out` os descendentes de
 // `scope` (em ordem de documento) que casam `selector`; para no 1º se !all.
 // nil => querySelector devolve null e querySelectorAll devolve [].
-Dom_Query_Fn :: proc(scope: ^dom.Node, selector: string, all: bool, out: ^[dynamic]^dom.Node)
+Dom_Query_Fn :: proc(scope: ^dom.Node, selector: string, all: bool, out: ^[dynamic]^dom.Node, vm: ^Interp)
 g_dom_query: Dom_Query_Fn
 g_selector_valid: proc(string) -> bool
-g_dom_matches: proc(^dom.Node, string, ^dom.Node) -> bool
+g_dom_matches: proc(^dom.Node, string, ^dom.Node, ^Interp) -> bool
 
 selector_check :: proc(vm: ^Interp, s: string) -> bool {
     if g_selector_valid == nil || g_selector_valid(s) do return true
@@ -271,6 +271,9 @@ install_dom :: proc(vm: ^Interp, root: ^dom.Node) {
     env_define(vm.global, "CustomEvent",   ce_ctor)
     ke_ctor := mk_dom(vm, event_ctor); attach_prototype(vm, ke_ctor, ev_proto)
     env_define(vm.global, "KeyboardEvent", ke_ctor)
+    fe_ctor := mk_dom(vm, focus_event_ctor)
+    vm.focus_event_proto = attach_prototype(vm, fe_ctor, ev_proto)
+    env_define(vm.global, "FocusEvent", fe_ctor)
     // NÃO redefinir `URL` aqui: o fetch_api já instala uma implementação COMPLETA
     // (searchParams VIVO, origin, username/password, normalização de path). Esta
     // daqui era mais pobre e, por ser instalada DEPOIS, sombreava a boa — em toda
@@ -819,15 +822,15 @@ document_get :: proc(vm: ^Interp, o: ^Object, name: string) -> (Value, bool) {
 // ── eventos ─────────────────────────────────────────────────────────────────
 
 @(private = "file")
-add_listener :: proc(vm: ^Interp, key: rawptr, type: string, fn: ^Function) {
+add_listener :: proc(vm: ^Interp, key: rawptr, type: string, fn: ^Function, capture: bool = false) {
     if list, ok := vm.listeners[key]; ok {
         // spec: o mesmo (type, callback) só registra UMA vez
-        for h in list do if !h.prop && h.type == type && h.fn == fn do return
+        for h in list do if !h.prop && h.type == type && h.fn == fn && h.capture == capture do return
     } else {
         vm.listeners[key] = make([dynamic]Listener)
     }
     list := &vm.listeners[key]
-    append(list, Listener{type = type, fn = fn})
+    append(list, Listener{type = type, fn = fn, capture = capture})
 }
 
 // `el.on<tipo> = fn` (handler-PROPRIEDADE): substitui qualquer handler-propriedade
@@ -856,7 +859,7 @@ native_add_event_listener :: proc(vm: ^Interp, this: Value, args: []Value) -> Va
     type, tok := args[0].(string)
     fn, fok := args[1].(^Function)
     if !tok || !fok do return nil
-    add_listener(vm, o.host, type, fn)
+    add_listener(vm, o.host, type, fn, event_capture_option(arg(args, 2)))
     return nil
 }
 
@@ -872,13 +875,18 @@ native_remove_event_listener :: proc(vm: ^Interp, this: Value, args: []Value) ->
     if !tok || !fok do return nil
     if list, lok := &vm.listeners[o.host]; lok {
         for h, i in list {
-            if !h.prop && h.type == type && h.fn == fn {
+            if !h.prop && h.type == type && h.fn == fn && h.capture == event_capture_option(arg(args, 2)) {
                 ordered_remove(list, i)
                 break // só há uma (dedup no add)
             }
         }
     }
     return nil
+}
+
+event_capture_option :: proc(option: Value) -> bool {
+    if o, ok := option.(^Object); ok do return truthy(o.props["capture"])
+    return truthy(option)
 }
 
 // Dispara um evento em `node` com BUBBLING: sobe do alvo até a raiz, chamando
@@ -928,10 +936,14 @@ dispatch_mouse_event :: proc(vm: ^Interp, node: ^dom.Node, type: string, button,
 // new Event na spec); ev_in == nil → evento sintetizado pela UI, sempre sobe.
 // Devolve (algum handler disparou, preventDefault foi chamado).
 dispatch_event_obj :: proc(vm: ^Interp, node: ^dom.Node, type: string, ev_in: ^Object) -> (fired: bool, prevented: bool) {
-    vm.steps = 0 // watchdog: um handler de evento é uma tarefa síncrona nova
-    vm.call_depth = 0
-    refresh_stack_limit(vm) // cliques rodam na thread main (stack própria)
-    reset_task_clock(vm)
+    // focus() can dispatch synchronously inside a script/listener. Nested
+    // dispatch must retain its caller's watchdog and recursion depth.
+    if vm.mo_task_depth == 0 {
+        vm.steps = 0
+        vm.call_depth = 0
+        refresh_stack_limit(vm)
+        reset_task_clock(vm)
+    }
     mo_task_enter(vm) // `el.click()` chamado de dentro de um handler ANINHA aqui
     ev := ev_in
     bubbles := true
@@ -954,40 +966,76 @@ dispatch_event_obj :: proc(vm: ^Interp, node: ^dom.Node, type: string, ev_in: ^O
     ev.props["preventDefault"] = vm.event_prevent_fn
     ev.props["stopPropagation"] = vm.event_stop_fn
 
-    for n := node; n != nil; n = n.parent {
-        list, ok := vm.listeners[rawptr(n)]
-        if ok {
-            // SNAPSHOT dos handlers antes de chamar JS: um handler pode
-            // (des)registrar listeners DESTE nó (el.onclick=null / addEventListener)
-            // — delete/append realocam o backing e o `for h in list` leria memória
-            // liberada. As ^Function são posse do vm e continuam válidas.
-            snap := make([dynamic]Listener)
-            defer delete(snap)
-            for h in list do if h.type == type do append(&snap, h)
-            if len(snap) > 0 {
-                cur := wrap_element(vm, n)
-                ev.props["currentTarget"] = cur
-                for h in snap {
-                    r := call_function(vm, h.fn, cur, []Value{ev})
-                    fired = true
-                    // Handler-PROPRIEDADE (`el.onsubmit = fn`, `onsubmit="return v()"`)
-                    // que devolve false CANCELA o evento (HTML §event handler processing).
-                    // É o idioma clássico de validação de formulário: sem isto o envio
-                    // seguia mesmo com o validador recusando.
-                    if h.prop {
-                        if b, bok := r.(bool); bok && !b do ev.props["defaultPrevented"] = true
-                    }
-                }
+    ev.props["stopImmediatePropagation"] = mk_dom(vm, event_stop_immediate)
+    ev.props["_stop"] = false
+    ev.props["_immediate"] = false
+    // Freeze ancestry before any listener can detach or reparent the target.
+    path := make([dynamic]^dom.Node)
+    defer delete(path)
+    for n := node; n != nil; n = n.parent do append(&path, n)
+    for i := len(path)-1; i > 0; i -= 1 {
+        ev.props["eventPhase"] = f64(1)
+        if dispatch_listeners(vm, path[i], type, ev, true) do fired = true
+        if truthy(ev.props["_stop"]) do break
+    }
+    if !truthy(ev.props["_stop"]) {
+        ev.props["eventPhase"] = f64(2)
+        if dispatch_listeners(vm, node, type, ev, true) do fired = true
+        if !truthy(ev.props["_immediate"]) {
+            if dispatch_listeners(vm, node, type, ev, false) do fired = true
+        }
+        if bubbles && !truthy(ev.props["_stop"]) {
+            for i := 1; i < len(path); i += 1 {
+                ev.props["eventPhase"] = f64(3)
+                if dispatch_listeners(vm, path[i], type, ev, false) do fired = true
+                if truthy(ev.props["_stop"]) do break
             }
         }
-        // stopPropagation: corta a subida (handlers do MESMO nó ainda rodam todos)
-        if stopped, sok := ev.props["_stop"]; sok && truthy(stopped) do break
-        if !bubbles do break // Event sem bubbles: só o alvo
     }
+    ev.props["currentTarget"] = JS_Null{}
+    ev.props["eventPhase"] = f64(0)
     vm_clear_uncaught(vm) // handler que lança: loga e não envenena o vm
     mo_task_exit(vm)      // fim de tarefa: entrega o que os handlers mutaram
     prevented = truthy(ev.props["defaultPrevented"])
     return fired, prevented
+}
+
+// Snapshot listeners per invocation; mutations must not invalidate storage.
+dispatch_listeners :: proc(vm: ^Interp, node: ^dom.Node, kind: string, ev: ^Object, capture: bool) -> bool {
+    list := vm.listeners[rawptr(node)]
+    snap := make([dynamic]Listener)
+    defer delete(snap)
+    for h in list do if h.type == kind && h.capture == capture do append(&snap, h)
+    current := wrap_element(vm, node)
+    ev.props["currentTarget"] = current
+    fired := false
+    for h in snap {
+        registered := false
+        for live in vm.listeners[rawptr(node)] {
+            if live.type == h.type && live.fn == h.fn && live.capture == h.capture && live.prop == h.prop {
+                registered = true
+                break
+            }
+        }
+        if !registered do continue
+        r := call_function(vm, h.fn, current, []Value{ev})
+        fired = true
+        if h.prop {
+            if b, ok := r.(bool); ok && !b {
+                if c, has := ev.props["cancelable"]; !has || truthy(c) do ev.props["defaultPrevented"] = true
+            }
+        }
+        if truthy(ev.props["_immediate"]) do break
+    }
+    return fired
+}
+
+event_stop_immediate :: proc(vm: ^Interp, this: Value, args: []Value) -> Value {
+    if o, ok := this.(^Object); ok {
+        o.props["_stop"] = true
+        o.props["_immediate"] = true
+    }
+    return nil
 }
 
 // el.dispatchEvent(evt): dispara um evento. Aceita string ("input", sobe sempre)
@@ -2248,7 +2296,7 @@ native_query_selector :: proc(vm: ^Interp, this: Value, args: []Value) -> Value 
     found: [dynamic]^dom.Node
     defer delete(found)
     if !selector_check(vm, sel) do return JS_Null{}
-    g_dom_query(node, sel, false, &found)
+    g_dom_query(node, sel, false, &found, vm)
     if len(found) == 0 do return JS_Null{}
     return wrap_element(vm, found[0])
 }
@@ -2265,7 +2313,7 @@ native_query_selector_all :: proc(vm: ^Interp, this: Value, args: []Value) -> Va
     found: [dynamic]^dom.Node
     defer delete(found)
     if !selector_check(vm, sel) do return arr
-    g_dom_query(node, sel, true, &found)
+    g_dom_query(node, sel, true, &found, vm)
     for n in found do append(&arr.items, wrap_element(vm, n))
     return arr
 }
@@ -3066,13 +3114,13 @@ native_toggle_attribute :: proc(vm: ^Interp, this: Value, args: []Value) -> Valu
 // match de DESCENDENTES de um escopo): consultamos o PAI e vemos se `node` está
 // no resultado. Sem pai (raiz) não há como testar → false (aproximação aceitável).
 @(private = "file")
-dom_node_matches :: proc(node: ^dom.Node, sel: string, scope: ^dom.Node = nil) -> bool {
+dom_node_matches :: proc(node: ^dom.Node, sel: string, scope: ^dom.Node = nil, vm: ^Interp = nil) -> bool {
     if node == nil || node.kind != .Element do return false
-    if g_dom_matches != nil do return g_dom_matches(node, sel, scope != nil ? scope : node)
+    if g_dom_matches != nil do return g_dom_matches(node, sel, scope != nil ? scope : node, vm)
     if g_dom_query == nil || node.parent == nil do return false
     tmp: [dynamic]^dom.Node
     defer delete(tmp)
-    g_dom_query(node.parent, sel, true, &tmp)
+    g_dom_query(node.parent, sel, true, &tmp, vm)
     for c in tmp do if c == node do return true
     return false
 }
@@ -3084,7 +3132,7 @@ native_matches :: proc(vm: ^Interp, this: Value, args: []Value) -> Value {
     sel, ok := arg(args, 0).(string)
     if node == nil || !ok do return false
     if !selector_check(vm, sel) do return false
-    return dom_node_matches(node, sel)
+    return dom_node_matches(node, sel, nil, vm)
 }
 
 // el.closest(sel): 1º ancestral (incluindo o próprio) que casa o seletor, ou null.
@@ -3095,7 +3143,7 @@ native_closest :: proc(vm: ^Interp, this: Value, args: []Value) -> Value {
     if node == nil || !ok do return JS_Null{}
     if !selector_check(vm, sel) do return JS_Null{}
     for n := node; n != nil; n = n.parent {
-        if n.kind == .Element && dom_node_matches(n, sel, node) do return wrap_element(vm, n)
+        if n.kind == .Element && dom_node_matches(n, sel, node, vm) do return wrap_element(vm, n)
     }
     return JS_Null{}
 }

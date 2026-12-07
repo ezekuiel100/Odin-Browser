@@ -1,0 +1,32 @@
+<!doctype html>
+<html><head><style>
+html,body { margin:0; background:white }
+#parent { position:absolute; left:20px; top:20px; width:180px; height:80px }
+#target { display:block; width:160px; height:80px; margin:0; padding:0; border:0; background:red }
+#parent:hover #target { background:lime }
+#target:focus { width:180px }
+.status { position:absolute; left:300px; width:30px; height:20px; background:red }
+#hover { top:20px } #focus { top:50px } #click { top:80px }
+#released { top:110px; background:lime }
+#parent:has(button:active) ~ #released { background:red }
+</style></head><body>
+<div id="parent"><button id="target"></button></div>
+<div class="status" id="hover"></div><div class="status" id="focus"></div><div class="status" id="click"></div>
+<div class="status" id="released"></div>
+<script>
+var target=document.getElementById('target'), parent=document.getElementById('parent');
+function pass(id,ok){ if(ok) document.getElementById(id).style.backgroundColor='lime'; }
+setInterval(function(){
+  pass('hover',target.matches(':hover') && parent.matches(':hover') &&
+    document.querySelector('#parent:has(> button:hover)')===parent &&
+    target.closest(':hover')===target);
+},1);
+target.addEventListener('focus',function(e){
+  pass('focus',e instanceof FocusEvent && document.activeElement===target &&
+    target.matches(':hover:active:focus:not(:focus-visible)') &&
+    parent.matches(':focus-within') && getComputedStyle(target).width==='180px');
+});
+target.addEventListener('click',function(){
+  pass('click',target.matches(':hover:active:focus') && document.querySelector(':focus')===target);
+});
+</script></body></html>

@@ -1398,7 +1398,12 @@ draw_content :: proc(s: ^State) {
             paint_layout(s, tab.layout)
             g_interaction_paint = previous_paint
             interaction_after_paint(&s.tabs[s.active], interaction_paint)
-            interaction_push_focus(&s.tabs[s.active])
+            // Publish pointer state now; focus events run below, after every
+            // paint/layout use has finished and the synchronous flush is bound.
+            if tab.vm != nil {
+                tab.vm.dom_hover = s.tabs[s.active].interaction.hover
+                tab.vm.dom_active = s.tabs[s.active].interaction.active
+            }
             loading_trace_stage("page-input")
 
             // Informa ao ImGui a altura total do documento p/ habilitar o scroll da
@@ -1476,14 +1481,16 @@ draw_content :: proc(s: ^State) {
             // POR ÚLTIMO: dispara handlers JS do clique. Pode liberar e reconstruir
             // tab.layout — por isso vem depois de todos os usos da cópia `tab` acima.
             // O layout novo entra em vigor no próximo frame (que re-copia o ponteiro).
+            flush_context := Interaction_Flush_Context{s = s, id = tab.id, navigation = tab.navigation_id, vw = avail.x, vh = avail.y}
+            js_style_flush_set(interaction_flush, &flush_context)
+            jspkg.vm_begin_host_turn(vm, 50)
+            interaction_push_focus(&s.tabs[s.active])
             if tab_needs_restyle(&s.tabs[s.active], avail.x, avail.y) {
                 restyle_tab(&s.tabs[s.active], avail.x, avail.y)
                 tab = s.tabs[s.active]
             }
-            flush_context := Interaction_Flush_Context{s = s, id = tab.id, navigation = tab.navigation_id, vw = avail.x, vh = avail.y}
             js_style_flush_set(interaction_flush, &flush_context)
             defer js_style_flush_set(nil, nil)
-            jspkg.vm_begin_host_turn(vm, 50)
             loading_trace_stage("page-js")
             dispatch_page_click(s, avail.x, avail.y)
             // botão do meio (mousedown/mouseup/auxclick + abrir link em aba de

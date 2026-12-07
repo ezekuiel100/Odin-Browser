@@ -2,6 +2,22 @@ package ui
 
 import css "../css"
 import dom "../dom"
+import js "../js"
+
+// Resolve per VM, never from the last page which published a CSSOM source.
+// Validate borrowed identities against the live document before using them.
+query_interaction :: proc(vm: ^js.Interp) -> Selector_Interaction {
+    state := Selector_Interaction{live = true}
+    if vm == nil do return state
+    root := cast(^dom.Node)vm.document_node
+    if interaction_contains(root, vm.dom_hover) do state.hover = vm.dom_hover
+    if interaction_contains(root, vm.dom_active) do state.active = vm.dom_active
+    if interaction_contains(root, vm.dom_focus) && js.dom_focus_eligible(vm, vm.dom_focus) {
+        state.focus = vm.dom_focus
+        state.focus_visible = vm.dom_focus_visible
+    }
+    return state
+}
 
 // Inclusive ancestry also crosses the engine's synthetic shadow-root node.
 interaction_ancestor :: proc(ancestor, target: ^dom.Node) -> bool {

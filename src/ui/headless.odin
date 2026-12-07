@@ -1228,6 +1228,9 @@ headless_render :: proc(html_path, out_png: string, width: i32 = 800, height: i3
     // rules/kf transitórios; um clique re-parseia css_text (ver bloco de clique)
     rules, kf := csspkg.parse(css_text)
     container_w_clear()
+    saved_interaction := g_selector_interaction
+    g_selector_interaction = query_interaction(page_vm)
+    defer g_selector_interaction = saved_interaction
     styles, page_bg := compute_styles(dom, &rules, f32(width), f32(height), kf[:])
     // build_layout LÊ campos "_raw" do Computed (quotes_raw, content_raw…) que são
     // SLICES p/ dentro de `rules` — liberar rules antes do build = use-after-free
@@ -1245,15 +1248,31 @@ headless_render :: proc(html_path, out_png: string, width: i32 = 800, height: i3
     js_scroll_set(0, scroll_y)
     settle_container_tree(dom, &rules, kf[:], &styles, &layout, base_url, f32(width), f32(height), &page_bg)
     js_style_source_set(styles, layout, f32(width), f32(height))
-    csspkg.free_rules(&rules)
-    csspkg.free_keyframes(&kf)
 
     // State mínimo p/ o paint (sem abas/UI reais).
     s := State{}
     tab := make_tab("headless")
     tab.dom = dom; tab.styles = styles; tab.page_bg = page_bg; tab.layout = layout; tab.vm = page_vm
+    tab.url = base_url; tab.css_text = css_text
+    tab.rules = rules; tab.kf = kf; tab.rules_ready = true
+    tab.cssom_revision = page_vm.cssom_revision
+    interaction_prepare(&tab)
+    interaction_pull_focus(&tab)
+    tab.style_interaction = tab.interaction
+    tab.style_vw = f32(width); tab.style_vh = f32(height)
+    tab.zoom_applied = g_zoom; tab.style_dark = g_prefers_dark
+    tab.dom_fp = dompkg.fingerprint(dom)
     append(&s.tabs, tab)
-    defer delete(s.tabs)
+    defer {
+        js_style_source_clear()
+        free_layout(s.tabs[0].layout)
+        free_styles(s.tabs[0].styles)
+        tab_drop_rules(&s.tabs[0])
+        delete(s.tabs)
+    }
+    flush_context := Interaction_Flush_Context{s = &s, id = tab.id,
+        navigation = tab.navigation_id, vw = f32(width), vh = f32(height), settle = true}
+    js_style_flush_set(interaction_flush, &flush_context)
 
     // ── Alvo offscreen ───────────────────────────────────────────────────────
     target := sdl2.CreateTexture(renderer, .ABGR8888, .TARGET, width, height)
@@ -1271,11 +1290,12 @@ headless_render :: proc(html_path, out_png: string, width: i32 = 800, height: i3
     f: i32 = 0
     done := false
     had_pending := false // houve alguma imagem carregando? (senão NÃO faz o repaint-final)
+    interaction_passes := 0
     // Baseline do fingerprint p/ o guarda de timer. Tirada AGORA, depois do
     // compute_styles inicial (que carimba data-shadow-scope nos hosts de shadow
     // root) — tirar antes daria divergência permanente e o guarda nunca pegaria.
-    dom_fp := dompkg.fingerprint(dom)
     for {
+        repaint_interaction := false
         // Recicla a arena temp por frame (ver a justificativa completa no laço do
         // headless_diagnose). Aqui o teto é planned+IMG_DRAIN_CAP = até ~600
         // frames de layout+paint, então o acúmulo era o mesmo problema. É o que
@@ -1296,6 +1316,7 @@ headless_render :: proc(html_path, out_png: string, width: i32 = 800, height: i3
             im.IO_AddMousePosEvent(io, mx, my)
             im.IO_AddMouseButtonEvent(io, 0, true)
         }
+        if click && f == click_frame + 1 do im.IO_AddMouseButtonEvent(io, 0, false)
         im.NewFrame()
         io.MousePos = {mx, my}    // ...então fixamos DEPOIS: mouse (p/ :hover)
         io.DeltaTime = draining ? 0 : 1.0 / 60.0 // dt determinístico; 0 no dreno
@@ -1320,28 +1341,20 @@ headless_render :: proc(html_path, out_png: string, width: i32 = 800, height: i3
         // ⚠️ os dois têm efeito colateral: encadear com `&&`/`||` curto-circuitaria
         // o segundo (era assim que a condição estava escrita, com o pump dentro do
         // `||`), e o observador só rodaria em frame com timer vencido.
-        js_fired := false
         if !draining && page_vm != nil {
-            if animation_dispatch(layout, page_vm) do js_fired = true
-            if jspkg.vm_pump_timers(page_vm, 1000.0 / 60.0) do js_fired = true
-            if jspkg.vm_frame_step(page_vm)                 do js_fired = true
+            animation_dispatch(layout, page_vm)
+            jspkg.vm_pump_timers(page_vm, 1000.0 / 60.0)
+            jspkg.vm_frame_step(page_vm)
         }
-        if fonts_changed || (js_fired && dompkg.fingerprint(dom) != dom_fp) {
-            rt, kt := csspkg.parse(css_text)
-            free_styles(styles)
-            old_layout := layout
-            styles, page_bg = compute_styles(dom, &rt, f32(width), f32(height), kt[:])
-            layout = build_layout(dom, styles, base_url) // base REAL: senão URLs relativas (/static, ../) viram https:/// e as imagens falham
-            animation_restore_tree(layout, old_layout)
-            free_layout(old_layout)
-            settle_container_tree(dom, &rt, kt[:], &styles, &layout, base_url, f32(width), f32(height), &page_bg)
-            csspkg.free_rules(&rt)
-            csspkg.free_keyframes(&kt)
-            s.tabs[0].styles = styles
-            s.tabs[0].layout = layout
-            js_style_source_set(styles, layout, f32(width), f32(height)) // o rebuild liberou o mapa antigo
-            dom_fp = dompkg.fingerprint(dom) // nova baseline (o compute_styles pode ter carimbado)
+        // A focus change needs restyling even without a DOM mutation.
+        // CSSOM reads may already have replaced boxes during the callbacks.
+        if fonts_changed do s.tabs[0].zoom_applied = -1
+        if interaction_needs_restyle(&s.tabs[0], f32(width), f32(height)) {
+            restyle_tab(&s.tabs[0], f32(width), f32(height))
+            interaction_settle_tab(&s.tabs[0], f32(width), f32(height))
         }
+        layout = s.tabs[0].layout; styles = s.tabs[0].styles; page_bg = s.tabs[0].page_bg
+        js_style_flush_set(interaction_flush, &flush_context)
 
         im.SetNextWindowPos({0, 0})
         im.SetNextWindowSize({f32(width), f32(height)})
@@ -1362,34 +1375,31 @@ headless_render :: proc(html_path, out_png: string, width: i32 = 800, height: i3
             page := Rect{0, 0, f32(width), f32(height)} // ICB = viewport (CSS 2.1 §10.1)
             layout_absolutes(layout, page, page)
             s.click_target = nil
+            interaction_paint := Interaction_Paint{styles = styles}
+            if s.tabs[0].interaction_focus_request do interaction_paint.focus_request = s.tabs[0].interaction.focus
+            s.tabs[0].interaction_focus_request = false
+            previous_paint := g_interaction_paint
+            g_interaction_paint = &interaction_paint
             paint_layout(&s, layout)
-            // dispatch do clique JS (headless): pode reconstruir o `layout` local
-            if s.click_target != nil && page_vm != nil {
-                target := s.click_target
-                s.click_target = nil
-                // bubbling acontece dentro de dispatch_event (alvo -> raiz)
-                fired, _ := jspkg.dispatch_mouse_event(page_vm, target, "click", 0, 0)
-                if fired {
-                    // re-estiliza (nós novos entram no mapa) e reconstrói o layout,
-                    // re-parseando o css_text (rules com seletores frescos)
-                    rules2, kf2 := csspkg.parse(css_text)
-                    free_styles(styles)
-                    old_layout := layout
-                    styles, page_bg = compute_styles(dom, &rules2, f32(width), f32(height), kf2[:])
-                    layout = build_layout(dom, styles, base_url) // base REAL (ver rebuild por timer)
-                    animation_restore_tree(layout, old_layout)
-                    free_layout(old_layout)
-                    settle_container_tree(dom, &rules2, kf2[:], &styles, &layout, base_url, f32(width), f32(height), &page_bg)
-                    csspkg.free_rules(&rules2)
-                    csspkg.free_keyframes(&kf2)
-                    s.tabs[0].styles = styles
-                    s.tabs[0].layout = layout
-                    js_style_source_set(styles, layout, f32(width), f32(height)) // idem: mapa novo
-                    dom_fp = dompkg.fingerprint(dom) // o clique mudou o DOM: nova baseline
-                }
-            }
-            im.SetCursorPos({0, layout.h}) // extensão do conteúdo p/ habilitar scroll
+            g_interaction_paint = previous_paint
+            painted_interaction := s.tabs[0].style_interaction
+            // Finish using boxes before focus/click listeners can replace them.
+            im.SetCursorPos({0, layout.h})
             im.Dummy({1, 1})
+            interaction_after_paint(&s.tabs[0], interaction_paint)
+            interaction_push_focus(&s.tabs[0])
+            if s.click_target != nil && page_vm != nil {
+                target_node := s.click_target
+                s.click_target = nil
+                jspkg.dispatch_mouse_event(page_vm, target_node, "click", 0, 0)
+            }
+            if interaction_needs_restyle(&s.tabs[0], f32(width), f32(height)) {
+                restyle_tab(&s.tabs[0], f32(width), f32(height))
+                interaction_settle_tab(&s.tabs[0], f32(width), f32(height))
+            }
+            layout = s.tabs[0].layout; styles = s.tabs[0].styles; page_bg = s.tabs[0].page_bg
+            repaint_interaction = painted_interaction != s.tabs[0].style_interaction
+            js_style_flush_set(interaction_flush, &flush_context)
         }
         im.End()
         im.PopStyleColor(1)
@@ -1423,6 +1433,13 @@ headless_render :: proc(html_path, out_png: string, width: i32 = 800, height: i3
             }
         }
 
+        // Hit testing needs a painted tree. Drain changes at dt=0 so a one-frame
+        // capture includes hover/focus without advancing timers or animations.
+        if repaint_interaction && interaction_passes < 32 && f + 1 >= planned {
+            interaction_passes += 1
+            f += 1
+            continue
+        }
         if done do break // acabamos de pintar um frame com TODAS as imagens Ready
         f += 1
         if f >= planned {
@@ -1558,6 +1575,9 @@ headless_dumplayout :: proc(in_path: string, out_path: string, width: i32 = 800,
 
     rules, kf := csspkg.parse(css_text)
     container_w_clear()
+    saved_interaction := g_selector_interaction
+    g_selector_interaction = query_interaction(page_vm)
+    defer g_selector_interaction = saved_interaction
     styles, _ := compute_styles(dom, &rules, f32(width), f32(height), kf[:])
     layout := build_layout(dom, styles, base_url) // ANTES de free_rules: lê slices _raw p/ dentro de rules
     defer csspkg.free_rules(&rules)

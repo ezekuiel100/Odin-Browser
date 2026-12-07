@@ -8689,19 +8689,19 @@ value_has_unsupported_fn :: proc(v: string) -> bool {
 // Implementação do hook: parseia o seletor (fatia `selector`, então usar e
 // liberar aqui mesmo — não reter, ver bugfix dos seletores danglando) e coleta
 // os descendentes de `scope` que casam, em ordem de documento.
-js_dom_query :: proc(scope: ^dompkg.Node, selector: string, all: bool, out: ^[dynamic]^dompkg.Node) {
+js_dom_query :: proc(scope: ^dompkg.Node, selector: string, all: bool, out: ^[dynamic]^dompkg.Node, vm: ^jspkg.Interp = nil) {
     sels := csspkg.parse_selectors(selector)
     defer {
         for &s in sels do csspkg.free_selector(&s)
         delete(sels)
     }
     if len(sels) == 0 do return
-    query_walk(scope, sels[:], all, out, true, scope.kind == .Element ? scope : document_element(scope))
+    query_walk(scope, sels[:], all, out, true, scope.kind == .Element ? scope : document_element(scope), query_interaction(vm))
 }
 
 // Devolve true quando deve PARAR (achou o 1º e all=false).
 @(private = "file")
-query_walk :: proc(n: ^dompkg.Node, sels: []csspkg.Selector, all: bool, out: ^[dynamic]^dompkg.Node, is_scope: bool, scope: ^dompkg.Node) -> bool {
+query_walk :: proc(n: ^dompkg.Node, sels: []csspkg.Selector, all: bool, out: ^[dynamic]^dompkg.Node, is_scope: bool, scope: ^dompkg.Node, interaction: Selector_Interaction) -> bool {
     // Sonda compile-gated (-define:DOMPROBE=true) do crash do wikipedia: o ASAN
     // apontou access-violation em `for c in n.children` com endereço 0x1, ou seja
     // o PONTEIRO DE DADOS do slice de filhos está corrompido. Aqui identificamos
@@ -8742,7 +8742,7 @@ query_walk :: proc(n: ^dompkg.Node, sels: []csspkg.Selector, all: bool, out: ^[d
     }
     if !is_scope && n.kind == .Element {
         for s in sels {
-            if query_selector_matches(s, n, scope) {
+            if query_selector_matches(s, n, scope, interaction) {
                 append(out, n)
                 if !all do return true
                 break // já casou; não duplicar por outro seletor da lista
@@ -8750,16 +8750,17 @@ query_walk :: proc(n: ^dompkg.Node, sels: []csspkg.Selector, all: bool, out: ^[d
         }
     }
     for c in n.children {
-        if query_walk(c, sels, all, out, false, scope) do return true
+        if query_walk(c, sels, all, out, false, scope, interaction) do return true
     }
     return false
 }
 
 // Direct matching also works for detached elements.
-js_dom_matches :: proc(n: ^dompkg.Node, text: string, scope: ^dompkg.Node) -> bool {
+js_dom_matches :: proc(n: ^dompkg.Node, text: string, scope: ^dompkg.Node, vm: ^jspkg.Interp = nil) -> bool {
     sels := csspkg.parse_selectors(text)
     defer { for &s in sels do csspkg.free_selector(&s); delete(sels) }
-    for s in sels do if query_selector_matches(s, n, scope) do return true
+    interaction := query_interaction(vm)
+    for s in sels do if query_selector_matches(s, n, scope, interaction) do return true
     return false
 }
 
@@ -8769,11 +8770,11 @@ document_element :: proc(n: ^dompkg.Node) -> ^dompkg.Node {
 }
 
 // Generated pseudo-elements are not DOM elements.
-query_selector_matches :: proc(sel: csspkg.Selector, n, scope: ^dompkg.Node) -> bool {
+query_selector_matches :: proc(sel: csspkg.Selector, n, scope: ^dompkg.Node, interaction: Selector_Interaction = {}) -> bool {
     for p in sel.parts {
         if p.pseudo == .Before || p.pseudo == .After || p.pseudo == .FirstLetter || p.pseudo == .Placeholder do return false
     }
-    return selector_matches_node(sel, n, scope)
+    return selector_matches_node(sel, n, scope, interaction)
 }
 
 mask_parse_size :: proc(m: ^Mask_Image, value: string, fs, vw, vh: f32) {
