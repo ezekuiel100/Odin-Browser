@@ -1954,7 +1954,7 @@ compound_spec :: proc(c: Compound) -> int {
 
 // Parseia um bloco de declarações ("color:red; font-weight:bold").
 // Também serve para o atributo style="" inline.
-parse_decls :: proc(raw_text: string, allocator := context.allocator, source_order: ^[]Decl_Position = nil) -> map[string]string {
+parse_decls :: proc(raw_text: string, allocator := context.allocator, source_order: ^[]Decl_Position = nil, font_face := false) -> map[string]string {
     text := declaration_text(raw_text)
     decls := make(map[string]string, allocator)
     positions: map[string]int
@@ -1964,11 +1964,11 @@ parse_decls :: proc(raw_text: string, allocator := context.allocator, source_ord
     for start < len(text) {
         end := declaration_end(text[start:])
         if end < 0 do break
-        if name := add_decl(&decls, text[start:start+end], allocator); name != "" && source_order != nil do positions[name] = index
+        if name := add_decl(&decls, text[start:start+end], allocator, font_face); name != "" && source_order != nil do positions[name] = index
         start += end + 1
         index += 1
     }
-    if name := add_decl(&decls, text[start:], allocator); name != "" && source_order != nil do positions[name] = index
+    if name := add_decl(&decls, text[start:], allocator, font_face); name != "" && source_order != nil do positions[name] = index
     if source_order != nil {
         source_order^ = make([]Decl_Position, len(decls), allocator)
         i := 0
@@ -1990,7 +1990,7 @@ top_level_colon :: proc(s: string) -> int {
 }
 
 @(private)
-add_decl :: proc(decls: ^map[string]string, part: string, allocator: mem.Allocator) -> string {
+add_decl :: proc(decls: ^map[string]string, part: string, allocator: mem.Allocator, font_face: bool) -> string {
     colon := top_level_colon(part)
     if colon < 0 do return ""
     raw_prop := strings.trim_space(part[:colon])
@@ -2023,7 +2023,13 @@ add_decl :: proc(decls: ^map[string]string, part: string, allocator: mem.Allocat
         delete(prop, allocator); delete(val, allocator)
         return ""
     }
-    if g_value_valid != nil {
+    weight_descriptor := font_face && prop == "font-weight"
+    if weight_descriptor {
+        if !font_weight_descriptor_valid(body) {
+            delete(prop, allocator); delete(val, allocator)
+            return ""
+        }
+    } else if g_value_valid != nil {
         if !g_value_valid(prop, body) {
             delete(prop, allocator); delete(val, allocator)
             return ""
@@ -2048,7 +2054,7 @@ add_decl :: proc(decls: ^map[string]string, part: string, allocator: mem.Allocat
         // ⚠️ O juiz mora no pacote UI (g_value_usable) — só ele conhece as
         // unidades e palavras-chave IMPLEMENTADAS; duplicá-las aqui seria a
         // armadilha das duas cópias divergindo.
-        if g_value_usable != nil {
+        if g_value_usable != nil && !weight_descriptor {
             body,     _ := split_important(val)
             old_body, _ := split_important(old)
             if !g_value_usable(prop, old_body, body) {
@@ -2193,81 +2199,6 @@ parse_light_dark :: proc(v: string) -> (u32, bool) {
     parts := split_commas_top(v[open + 1:close])
     if len(parts) < 2 do return 0, false
     return parse_color(strings.trim_space(parts[g_dark_scheme ? 1 : 0]))
-}
-
-// color-mix(in <espaço>, <cor1> [p1%], <cor2> [p2%]) — mistura duas cores. O
-// espaço de interpolação (oklab/lab/srgb) é IGNORADO (aproximamos em sRGB); p/ o
-// caso dominante (Tailwind v4 `cor N% + transparent` = cor com N% de alpha) o
-// espaço não importa. Mistura em ALPHA PRÉ-MULTIPLICADO (correto p/ transparência).
-@(private)
-parse_color_mix :: proc(v: string) -> (u32, bool) {
-    open := strings.index_byte(v, '(')
-    if open < 0 do return 0, false
-    depth := 0; close := -1
-    for i in open ..< len(v) {
-        if      v[i] == '(' do depth += 1
-        else if v[i] == ')' { depth -= 1; if depth == 0 { close = i; break } }
-    }
-    if close < 0 do return 0, false
-    parts := split_commas_top(v[open + 1:close])
-    if len(parts) < 3 do return 0, false // "in <espaço>", cor1, cor2
-
-    rgb1, a1, p1, ok1 := mix_color_pct(parts[1])
-    rgb2, a2, p2, ok2 := mix_color_pct(parts[2])
-    if !ok1 || !ok2 do return 0, false
-
-    // resolve as porcentagens (omitidas: 50/50 ou complemento da outra)
-    if p1 < 0 && p2 < 0 { p1 = 0.5; p2 = 0.5 }
-    else if p1 < 0 { p1 = max(0, 1 - p2) }
-    else if p2 < 0 { p2 = max(0, 1 - p1) }
-    s := p1 + p2
-    if s <= 0.0001 do return 0x01000000, true // ambas 0% → transparente
-    alpha_scale := min(s, 1) // soma < 100% escala o alpha do resultado (spec)
-    p1 /= s; p2 /= s
-
-    // mistura em ALPHA PRÉ-MULTIPLICADO (usa o alpha REAL de cada cor)
-    w1 := p1 * a1; w2 := p2 * a2
-    wsum := w1 + w2
-    ch :: proc(c: u32, sh: u32) -> f32 { return f32((c >> sh) & 0xff) }
-    rr, gg, bb: f32 = 0, 0, 0
-    if wsum > 0.0001 {
-        rr = (w1*ch(rgb1, 16) + w2*ch(rgb2, 16)) / wsum
-        gg = (w1*ch(rgb1, 8)  + w2*ch(rgb2, 8))  / wsum
-        bb = (w1*ch(rgb1, 0)  + w2*ch(rgb2, 0))  / wsum
-    }
-    ao := wsum * alpha_scale
-    R := u32(clamp(rr + 0.5, 0, 255))
-    G := u32(clamp(gg + 0.5, 0, 255))
-    B := u32(clamp(bb + 0.5, 0, 255))
-    ab := ao >= 0.999 ? u32(0) : u32(clamp(ao*255 + 0.5, 1, 255)) // byte alto: 0 = opaco
-    return ab << 24 | R << 16 | G << 8 | B, true
-}
-
-// alpha de uma cor 0xAARRGGBB em 0..1 (byte alto 0 = opaco).
-@(private)
-mix_alpha :: proc(c: u32) -> f32 {
-    a := (c >> 24) & 0xff
-    return a == 0 ? 1.0 : f32(a) / 255.0
-}
-
-// "cor [p%]" de dentro do color-mix → (rgb 0x00RRGGBB, alpha 0..1, fração p ou -1, ok).
-@(private)
-mix_color_pct :: proc(part: string) -> (rgb: u32, alpha: f32, pct: f32, ok: bool) {
-    f := fields_top(strings.trim_space(part))
-    if len(f) == 0 do return 0, 0, -1, false
-    pct = -1
-    color_str := strings.trim_space(part)
-    if len(f) >= 2 && strings.has_suffix(f[len(f) - 1], "%") {
-        pct = num_prefix(f[len(f) - 1]) / 100
-        color_str = strings.join(f[:len(f) - 1], " ", context.temp_allocator)
-    }
-    cs := strings.trim_space(color_str)
-    // `transparent` não é cor válida em named_color (p/ background:transparent = sem
-    // fundo); no color-mix é alpha ZERO exato (senão dilui a outra cor).
-    if strings.equal_fold(cs, "transparent") do return 0, 0, pct, true
-    c, k := parse_color(cs)
-    if !k do return 0, 0, -1, false
-    return c & 0x00ffffff, mix_alpha(c), pct, true
 }
 
 // Extrai o caminho de url(...) (com ou sem aspas). "" se não houver.
@@ -3041,7 +2972,7 @@ oklab_linear :: proc(L, a, b: f32) -> (r, g, bl: f32, in_gamut: bool) {
 // sRGB linear → OKLab (inversa de oklab_linear; p/ o deltaE do gamut mapping).
 @(private)
 oklab_from_linear :: proc(r, g, bl: f32) -> (L, a, b: f32) {
-    cbrt :: proc(x: f32) -> f32 { return math.pow(max(x, 0), 1.0/3) }
+    cbrt :: proc(x: f32) -> f32 { return x < 0 ? -math.pow(-x, 1.0/3) : math.pow(x, 1.0/3) }
     l := cbrt(0.4122214708*r + 0.5363325363*g + 0.0514459929*bl)
     m := cbrt(0.2119034982*r + 0.6806995451*g + 0.1073969566*bl)
     s := cbrt(0.0883024619*r + 0.2817188376*g + 0.6299787005*bl)

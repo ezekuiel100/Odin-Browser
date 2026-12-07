@@ -1104,6 +1104,9 @@ Assert "imagens com border-radius" ($LASTEXITCODE -eq 0) "ver casos acima"
 & (Join-Path $PSScriptRoot "tools/check-hover-transform-clip.ps1") -Browser $Browser
 Assert "recorte acompanha transform no hover" ($LASTEXITCODE -eq 0) "ver casos acima"
 
+& (Join-Path $PSScriptRoot "tools/check-color-typography.ps1") -Browser $Browser
+Assert "10 casos de cores, fontes e hifenizacao" ($LASTEXITCODE -eq 0) "ver casos acima"
+
 if (-not $Keep) { Remove-Item -Recurse -Force $outDir -ErrorAction SilentlyContinue }
 
 Write-Host ""

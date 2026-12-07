@@ -43,8 +43,7 @@ repeat mask-mode mask-clip mask-origin mask-composite mask-type translate rotate
 transform-style counter-set accent-color all contain will-change offset-path offset-distance offset-rotate
 background-clip background-origin background-attachment font-kerning letter-spacing word-spacing text-indent
 text-transform white-space content overflow-wrap word-wrap word-break text-overflow line-clamp list-style
-list-style-type list-style-position list-style-image image-rendering hyphens touch-action text-justify font-
-feature-settings font-variation-settings font-optical-sizing overscroll-behavior overscroll-behavior-x
+list-style-type list-style-position list-style-image image-rendering hyphens touch-action text-justify font-feature-settings font-variation-settings font-optical-sizing overscroll-behavior overscroll-behavior-x
 overscroll-behavior-y overscroll-behavior-block overscroll-behavior-inline text-size-adjust color-scheme
 print-color-adjust forced-color-adjust text-rendering perspective perspective-origin scroll-snap-type scroll-
 snap-align scroll-snap-stop overflow-anchor tab-size hanging-punctuation text-emphasis text-emphasis-color
@@ -264,7 +263,7 @@ cascade_children :: proc(prop: string) -> string {
     case "place-self": return "align-self justify-self"
     case "overflow": return "overflow-x overflow-y"
     case "container": return "container-name container-type"
-    case "font": return "font-style font-weight font-size line-height font-family font-kerning font-variant font-stretch"
+    case "font": return "font-style font-weight font-size line-height font-family font-kerning font-variant font-stretch font-feature-settings font-variation-settings"
     case "list-style": return "list-style-type list-style-position list-style-image"
     case "text-decoration": return "text-decoration-line text-decoration-style text-decoration-color text-decoration-thickness"
     case "background": return "background-color background-image background-size background-position background-repeat background-origin background-clip background-attachment"

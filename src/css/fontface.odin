@@ -90,6 +90,22 @@ split_src_list :: proc(s: string) -> []string {
 // é o que uma fonte VARIÁVEL declara ("sirvo qualquer peso entre estes"); quem
 // registra a face usa as duas pontas para casar o peso pedido e instanciar o
 // eixo `wght` nele (ver src/varfont). `hi` = 0 quando não há faixa.
+font_weight_descriptor_valid :: proc(v: string) -> bool {
+    t := strings.to_lower(strings.trim_space(v), context.temp_allocator)
+    if t == "normal" || t == "bold" do return true
+    parts := strings.fields(t, context.temp_allocator)
+    if len(parts) < 1 || len(parts) > 2 do return false
+    for p in parts {
+        if p == "normal" || p == "bold" do continue
+        lexer := Tokenizer{source = p}
+        token := next_value_token(&lexer)
+        if token.kind != .Number || token.end != len(p) do return false
+        n, ok := strconv.parse_f64(p)
+        if !ok || !(n >= 1 && n <= 1000) do return false
+    }
+    return true
+}
+
 @(private = "file")
 face_weight :: proc(v: string) -> (lo: int, hi: int) {
     t := strings.to_lower(strings.trim_space(v), context.temp_allocator)
@@ -189,7 +205,7 @@ range_cobre_latim :: proc(v: string) -> bool {
 // Uma face sem `font-family` ou sem nenhum `src` utilizável é DESCARTADA.
 @(private)
 parse_font_face :: proc(body: string, out: ^[dynamic]Font_Face) {
-    decls := parse_decls(body, context.temp_allocator)
+    decls := parse_decls(body, context.temp_allocator, font_face = true)
     fam_raw, has_fam := decls["font-family"]
     src_raw, has_src := decls["src"]
     if !has_fam || !has_src do return

@@ -543,6 +543,10 @@ js_computed_style_inner :: proc(node: ^dompkg.Node, prop: string) -> string {
         // o NÚMERO computado (`bolder` sobre 400 dá "700"; `450` fica "450")
         return fmt.tprintf("%d", fw_css(c.weight))
     case "font-style":  return c.italic ? "italic" : "normal"
+    case "font-feature-settings": return font_settings_css(c.font_features)
+    case "font-variation-settings": return font_settings_css(c.font_variations)
+    case "hyphens":
+        switch c.hyphens { case .Manual: return "manual"; case .None: return "none"; case .Auto: return "auto" }
     case "font-kerning":
         switch c.font_kerning { case .Auto: return "auto"; case .Normal: return "normal"; case .None: return "none" }
     case "font-family":

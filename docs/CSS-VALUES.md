@@ -15,7 +15,7 @@ CSS.supports() e @supports usam a mesma validação e, com a UI carregada, o mes
 
 Referências var() malformadas são rejeitadas no parse. Referências sintaticamente válidas e attr() aguardam substituição. A cascata substitui var() antes de separar pares lógicos e componentes de shorthand; um resultado inválido conserva sua prioridade como unset, sem reativar um candidato anterior. Os setters style.prop e style.setProperty preservam a declaração anterior quando recebem valores inválidos das gramáticas cobertas. Remover com string vazia continua funcionando.
 
-A detecção também rejeita recursos reconhecidos mas inertes: touch-action, hyphens, font-feature/variation-settings, perspective e transform-style. writing-mode anuncia horizontal-tb, vertical-rl e vertical-lr; a cobertura e os limites estão em [WRITING-MODES.md](WRITING-MODES.md).
+A detecção também rejeita recursos reconhecidos mas inertes: touch-action e transform-style. writing-mode anuncia horizontal-tb, vertical-rl e vertical-lr; a cobertura e os limites estão em [WRITING-MODES.md](WRITING-MODES.md).
 
 ## Validação adicional por famílias
 
@@ -135,3 +135,5 @@ A revisão adicional cobre multiplicadores adjacentes ao tipo (sem multiplicar `
 Validação desta revisão: os oito pacotes passaram (3.918 testes: 200 CSS, 1.233 UI, 2.360 JS, 81 HTML, 6 rede, 20 Brotli, 10 WOFF2 e 8 varfont). Após a revisão adicional, CSS, UI e JS foram executados novamente. O build otimizado em _local/browser-css-values-review.exe passou nos 32 goldens de layout. WPT e o portão de pintura não foram executados nesta revisão.
 
 Unidades relativas e consultas de estilo/scroll: [CSS-CONTAINER-QUERIES.md](CSS-CONTAINER-QUERIES.md).
+
+As gramáticas de `font-feature-settings`, `font-variation-settings` e `hyphens` agora são validadas e aplicadas. A cobertura e os limites estão em [CSS-COLOR-TYPOGRAPHY.md](CSS-COLOR-TYPOGRAPHY.md).

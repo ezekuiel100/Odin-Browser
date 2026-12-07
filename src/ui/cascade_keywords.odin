@@ -10,7 +10,7 @@ MOTION_DEFAULTS :: [12]string{"none","0s","0s","ease","1","normal","none","runni
 // Copy computed values, never their used layout sizes. Percentage coefficients,
 // font identities and flags travel with the property they describe.
 css_property_inherited :: proc(prop: string) -> bool {
-    return css_value_keyword(prop, "color caret-color accent-color font-size font-family font-style font-weight font-kerning line-height letter-spacing word-spacing text-transform white-space overflow-wrap word-wrap word-break visibility text-align text-align-last text-indent text-wrap quotes direction writing-mode text-orientation cursor pointer-events tab-size text-shadow list-style-type list-style-position list-style-image border-collapse empty-cells caption-side text-underline-offset text-underline-position text-decoration-skip-ink fill stroke stroke-width fill-opacity stroke-opacity stroke-linecap stroke-linejoin fill-rule stroke-dasharray stroke-dashoffset stroke-miterlimit shape-rendering")
+    return css_value_keyword(prop, "color caret-color accent-color font-size font-family font-style font-weight font-kerning font-feature-settings font-variation-settings hyphens line-height letter-spacing word-spacing text-transform white-space overflow-wrap word-wrap word-break visibility text-align text-align-last text-indent text-wrap quotes direction writing-mode text-orientation cursor pointer-events tab-size text-shadow list-style-type list-style-position list-style-image border-collapse empty-cells caption-side text-underline-offset text-underline-position text-decoration-skip-ink fill stroke stroke-width fill-opacity stroke-opacity stroke-linecap stroke-linejoin fill-rule stroke-dasharray stroke-dashoffset stroke-miterlimit shape-rendering")
 }
 
 css_wide_copy :: proc(dst, src: ^Computed, prop: string) -> bool {
@@ -38,6 +38,9 @@ css_wide_copy :: proc(dst, src: ^Computed, prop: string) -> bool {
         dst.italic = src.italic
     case "font-weight":
         dst.weight = src.weight
+    case "font-feature-settings": dst.font_features = src.font_features
+    case "font-variation-settings": dst.font_variations = src.font_variations
+    case "hyphens": dst.hyphens = src.hyphens
     case "font-kerning":
         dst.font_kerning = src.font_kerning
     case "line-height":

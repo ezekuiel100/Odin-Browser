@@ -23,6 +23,10 @@ css_value_valid :: proc(raw_prop, value: string) -> (valid, checked: bool) {
     }
     if valid, checked := css_value_container(prop, csspkg.declaration_text(value)); checked do return valid, true
     if valid, checked := css_value_snap(prop,v); checked do return valid,true
+    if prop == "font-feature-settings" || prop == "font-variation-settings" {
+        _, ok := parse_font_settings(csspkg.declaration_text(value), prop == "font-variation-settings")
+        return ok, true
+    }
     if prop == "font" do return css_value_font(v), true
     if prop == "font-family" do return css_value_font_family(v), true
     if valid, checked := css_value_logical(prop, v); checked do return valid, true
@@ -45,6 +49,7 @@ css_value_valid :: proc(raw_prop, value: string) -> (valid, checked: bool) {
     case "object-fit": keywords = "fill contain cover none scale-down"
     case "border-collapse": keywords = "collapse separate"
     case "table-layout": keywords = "auto fixed"
+    case "hyphens", "-webkit-hyphens": keywords = "none manual auto"
     case "font-kerning": keywords = "auto normal none"
     case "font-style": keywords = "normal italic oblique"
     case "unicode-bidi": keywords = "normal embed isolate bidi-override isolate-override plaintext"

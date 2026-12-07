@@ -194,3 +194,25 @@ test_truncado_nao_derruba :: proc(t: ^testing.T) {
         delete(b)
     }
 }
+
+@(test)
+test_variable_custom_axis_and_last_coordinate :: proc(t: ^testing.T) {
+    sfnt,err:=woff2.to_sfnt(VAR_W2)
+    defer delete(sfnt)
+    if !testing.expect(t,err==.None) do return
+    tables,_,ok:=read_tables(sfnt,context.temp_allocator)
+    if !testing.expect(t,ok) do return
+    fvar,has:=find(tables,tag("fvar"))
+    if !testing.expect(t,has) do return
+    offset,_:=u16at(fvar,4)
+    // Rename the existing axis: same gvar geometry, now driven by a custom tag.
+    put32(fvar,int(offset),tag("TEST"))
+    testing.expect(t,is_variable(sfnt))
+    instance,e:=instantiate(sfnt,[]Setting{{tag("TEST"),400},{tag("TEST"),700}})
+    defer delete(instance)
+    if !testing.expect_value(t,e,Error.None) do return
+    d,good:=compare(instance,STATIC_700)
+    testing.expectf(t,good && d.adv==0 && d.box==0,"custom coordinate must match known static 700: %v",d)
+    _,e2:=instantiate(sfnt,[]Setting{{tag("NOPE"),700}})
+    testing.expect_value(t,e2,Error.Default)
+}

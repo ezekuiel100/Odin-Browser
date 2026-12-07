@@ -103,8 +103,7 @@ g_css_inert: map[string]int
 // This is a confirmed subset, not a complete audit of recognized properties.
 css_prop_is_inert :: proc(prop: string) -> bool {
     switch prop {
-    case "touch-action", "hyphens", "-webkit-hyphens", "font-variation-settings",
-         "font-feature-settings":
+    case "touch-action":
         return true
     }
     return false
@@ -1080,6 +1079,8 @@ Computed :: struct {
     has_font_family: bool, // este elemento definiu font-family? (idem)
     text_transform: Text_Transform, // maiúsculas/minúsculas/capitalizar (herda)
     letter_spacing: f32, // espaço extra entre glifos em px (herda; 0 = normal)
+    font_features, font_variations: Font_Settings,
+    hyphens: Hyphens,
     font_kerning: Font_Kerning, // herda; auto/normal usam os pares da face
     word_spacing:   f32,  // word-spacing: px extra em cada espaço entre palavras (herda; 0 = normal)
     // text-wrap: balance — HERDA (prop de texto), então NÃO entra no bloco de reset
@@ -2456,6 +2457,7 @@ compute_pseudo :: proc(n: ^dompkg.Node, parent: Computed, vars: map[string]strin
         tab_size = parent.tab_size, word_spacing = parent.word_spacing,
         text_indent = parent.text_indent, text_indent_pct = parent.text_indent_pct,
         indent_each_line = parent.indent_each_line, indent_hanging = parent.indent_hanging,
+        font_features = parent.font_features, font_variations = parent.font_variations, hyphens = parent.hyphens,
         letter_spacing = parent.letter_spacing, font_kerning = parent.font_kerning,
         opacity = 1.0, deco_color = DECO_UNSET,
         // transform neutro (escala 1, origem 50%, matriz identidade). Sem isto os
@@ -4156,6 +4158,8 @@ apply_decls :: proc(comp: ^Computed, raw_decls: map[string]string, vars: map[str
             if _, tem := decls["font-style"];  !tem do comp.italic = sh_italic
             if _, tem := decls["font-weight"]; !tem do comp.weight = sh_weight
             if _, tem := decls["font-kerning"]; !tem do comp.font_kerning = .Auto
+            if _, tem := decls["font-feature-settings"]; !tem do comp.font_features = {}
+            if _, tem := decls["font-variation-settings"]; !tem do comp.font_variations = {}
         }
         // TAMANHO e LINE-HEIGHT do shorthand (`font: [estilo] <size>[/<lh>] <familia>`).
         // Antes só o itálico e a família saíam daqui: `body{font:16px/1.5 sans-serif}`
@@ -4573,6 +4577,19 @@ apply_decls :: proc(comp: ^Computed, raw_decls: map[string]string, vars: map[str
         if px, _, k := parse_len(resolve_var(v, vars), fs, vw, vh); k do comp.outline_off = px
     }
 
+    if v, ok := decls["font-feature-settings"]; ok {
+        if settings, valid := parse_font_settings(resolve_var(v, vars), false); valid do comp.font_features = settings
+    }
+    if v, ok := decls["font-variation-settings"]; ok {
+        if settings, valid := parse_font_settings(resolve_var(v, vars), true); valid do comp.font_variations = settings
+    }
+    if v, ok := decls["hyphens"]; ok {
+        switch strings.to_lower(strings.trim_space(resolve_var(v, vars)), context.temp_allocator) {
+        case "none": comp.hyphens = .None
+        case "manual": comp.hyphens = .Manual
+        case "auto": comp.hyphens = .Auto
+        }
+    }
     if v, ok := decls["font-kerning"]; ok {
         switch strings.to_lower(strings.trim_space(resolve_var(v, vars)), context.temp_allocator) {
         case "auto":   comp.font_kerning = .Auto

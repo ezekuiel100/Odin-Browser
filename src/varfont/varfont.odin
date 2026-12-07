@@ -1,7 +1,7 @@
 package varfont
 
 // Instância ESTÁTICA de uma fonte variável TrueType (`fvar` + `gvar`) num ponto
-// do espaço de design — hoje, só o eixo `wght`.
+// do espaço de design (eixos registrados e personalizados).
 //
 // Por que existe: o stb_truetype não sabe nada de variação. Ele lê `glyf`/`hmtx`
 // e desenha a instância PADRÃO (`default` do `fvar`). Provedores modernos (o
@@ -24,7 +24,7 @@ package varfont
 // ── Recorte / degradação ────────────────────────────────────────────────────
 // - Só contornos TrueType (`glyf`). CFF2 variável → `.Unsupported`: quem chama
 //   fica com a instância padrão, que é o comportamento anterior.
-// - Eixos que não o `wght` ficam no default.
+// - Eixos omitidos ficam no default. Cada coordenada passa por normalize/avar.
 // - `HVAR` não é lido: o avanço vem dos pontos fantasma do `gvar`, que as
 //   ferramentas de build (fontmake/varLib) sempre escrevem. `MVAR` (ascender &
 //   cia. variando) também não — métricas verticais ficam as do default.
@@ -46,6 +46,13 @@ tag :: proc(s: string) -> u32 {
 }
 
 TAG_WGHT :: u32(0x77676874)
+
+is_variable :: proc(sfnt: []byte) -> bool {
+    ts, _, ok := read_tables(sfnt, context.temp_allocator)
+    if !ok do return false
+    _, has := find(ts, tag("fvar"))
+    return has
+}
 
 MAX_AXES :: 64
 MAX_DEPTH :: 8 // aninhamento de compostos
@@ -812,7 +819,14 @@ dropped :: proc(t: u32) -> bool {
 // Instancia `sfnt` no peso `weight` (escala do CSS = escala do eixo `wght`).
 // Devolve SFNT novo (owned por `allocator`) e `.None`; ou nil e o motivo — em
 // `.Default` o ponto pedido já é a instância padrão e os bytes originais servem.
+Setting :: struct { tag: u32, value: f32 }
+
 instantiate_weight :: proc(sfnt: []byte, weight: f32, allocator := context.allocator) -> ([]byte, Error) {
+    return instantiate(sfnt, []Setting{{TAG_WGHT, weight}}, allocator)
+}
+
+// Unknown axes are ignored; unspecified axes retain their font defaults.
+instantiate :: proc(sfnt: []byte, settings: []Setting, allocator := context.allocator) -> ([]byte, Error) {
     arena: mem.Dynamic_Arena
     mem.dynamic_arena_init(&arena)
     defer mem.dynamic_arena_destroy(&arena)
@@ -835,14 +849,18 @@ instantiate_weight :: proc(sfnt: []byte, weight: f32, allocator := context.alloc
     axes: [MAX_AXES]Axis
     na, fine := read_axes(fvar, &axes)
     if !fine do return nil, .Invalid
-    wi := -1
-    for a, i in axes[:na] do if a.tag == TAG_WGHT { wi = i; break }
-    if wi < 0 do return nil, .Not_Variable
-
     coords := make([]f32, na, tmp)
-    coords[wi] = normalize(axes[wi], weight)
-    if avar, has := find(ts, tag("avar")); has do coords[wi] = avar_map(avar, wi, coords[wi])
-    if coords[wi] == 0 do return nil, .Default
+    avar, has_avar := find(ts, tag("avar"))
+    changed := false
+    for a, i in axes[:na] {
+        value := a.def
+        for s in settings do if s.tag == a.tag do value = s.value
+        if math.is_nan(value) || math.is_inf(value) do return nil, .Invalid
+        coords[i] = normalize(a, value)
+        if has_avar do coords[i] = avar_map(avar, i, coords[i])
+        if coords[i] != 0 do changed = true
+    }
+    if !changed do return nil, .Default
 
     // gvar
     gac, _ := u16at(gvar, 4)

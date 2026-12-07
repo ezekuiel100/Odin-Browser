@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+@font-face {font-family: RobotoFixture;src:url(../../vendor/imgui/imgui/misc/fonts/Roboto-Medium.ttf)}
+@font-face {font-family: VariableFixture;src:url(../../src/varfont/testdata/worksans-var-latin.woff2);font-weight:100 900}
+html,body{margin:0;background:white}
+.swatch{position:absolute;top:0;width:80px;height:40px}
+#srgb{left:0;background:color-mix(in srgb,black,white)}
+#linear{left:80px;background:color-mix(in srgb-linear,black,white)}
+#oklab{left:160px;background:color-mix(in oklab,black,white)}
+#hue{left:240px;background:color-mix(in hsl longer hue,red,blue)}
+.status{position:absolute;left:340px;width:40px;height:20px;background:red}
+#cssom{top:50px}#wrap{top:80px}#feature{top:110px}#variable{top:140px}
+.text{position:absolute;left:10px;font:32px/1 RobotoFixture;width:max-content}
+#on{top:50px;font-feature-settings:"liga" on}
+#off{top:90px;font-feature-settings:"liga" off}
+#manual,#none{position:absolute;top:140px;width:90px;font:20px/1 monospace}
+#manual{left:10px;hyphens:manual}#none{left:120px;hyphens:none}
+.var{position:absolute;left:10px;font:32px/1 VariableFixture;width:max-content}
+#axis{top:200px;font-variation-settings:"wght" 700}#weight{top:240px;font-weight:700}
+</style>
+<div class="swatch" id="srgb"></div><div class="swatch" id="linear"></div><div class="swatch" id="oklab"></div><div class="swatch" id="hue"></div>
+<div class="text" id="on">office</div><div class="text" id="off">office</div>
+<div id="manual">abcde&shy;fghij</div><div id="none">abcde&shy;fghij</div>
+<div class="var" id="axis">Hamburgefonts</div><div class="var" id="weight">Hamburgefonts</div>
+<div class="status" id="cssom"></div><div class="status" id="wrap"></div><div class="status" id="feature"></div><div class="status" id="variable"></div>
+<script>
+function check() {
+    function el(id){return document.getElementById(id)}
+    function rect(id){return el(id).getBoundingClientRect()}
+    function result(id,ok){el(id).style.backgroundColor=ok?'#00ff00':'#ff0000'}
+    result('cssom',getComputedStyle(el('on')).getPropertyValue('font-feature-settings')==='"liga" 1' && getComputedStyle(el('axis')).getPropertyValue('font-variation-settings')==='"wght" 700' && getComputedStyle(el('manual')).getPropertyValue('hyphens')==='manual');
+    result('wrap',rect('manual').height>rect('none').height);
+    result('feature',Math.abs(rect('on').width-rect('off').width)>0.05);
+    result('variable',Math.abs(rect('axis').width-rect('weight').width)<0.05);
+}
+setInterval(check,16);
+</script>

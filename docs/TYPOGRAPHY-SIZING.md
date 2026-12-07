@@ -59,3 +59,5 @@ aproximações anteriores.
 Referências: [CSS Sizing 3](https://www.w3.org/TR/css-sizing-3/),
 [CSS Fonts 4](https://www.w3.org/TR/css-fonts-4/#font-kerning-prop),
 [OpenType GPOS](https://learn.microsoft.com/en-us/typography/opentype/spec/gpos).
+
+Atualização de 07/12/2026: [cores, fontes e hifenização](CSS-COLOR-TYPOGRAPHY.md). Os limites históricos acima são substituídos pelos dessa atualização.

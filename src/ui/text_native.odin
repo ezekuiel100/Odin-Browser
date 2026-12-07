@@ -37,6 +37,10 @@ Native_Text :: struct {
     font: ^im.Font,
     size: f32,
     text: string,
+    features: Font_Settings,
+    spacing: f32,
+    kerning: Font_Kerning,
+    offset_x, offset_y: f32,
     advance: f32,
     w,h: int,
     pixels: []u32,
@@ -70,7 +74,7 @@ shaped_text_clear :: proc() {
 shaped_text :: proc(font: ^im.Font, size: f32, text: string) -> ^Native_Text {
     if font == nil || font.Sources == nil || size <= 0 || size > 512 || len(text) == 0 || len(text)>16384 do return nil
     for &entry in g_shaped_text {
-        if entry.font==font && entry.size==size && entry.text==text { entry.frame=g_frame; return &entry }
+        if entry.features.n==0 && entry.font==font && entry.size==size && entry.text==text { entry.frame=g_frame; return &entry }
     }
     if len(g_shaped_text)>=256 {
         victim := -1

@@ -211,3 +211,28 @@ test_var_sem_faixa_ou_sem_eixo_nao_deriva :: proc(t: ^testing.T) {
     testing.expect(t, it == &fonts[2], "itálico de faixa casa pela faixa")
     testing.expect_value(t, len(g_faces), 3) // nada derivado
 }
+
+@(test)
+test_font_variation_settings_cache_isolation :: proc(t: ^testing.T) {
+    sf,sn:=with_faces()
+    defer restore(sf,sn)
+    raw:=make([]byte,16)
+    defer delete(raw)
+    fonts:[3]im.Font
+    append(&g_faces,Loaded_Face{fam_id=1,weight=400,wmin=100,wmax=900,url="U",state=.Ready,raw=raw,is_var=true})
+    g_faces[0].fonts[0]=&fonts[0]
+    defer for &f in g_faces do if f.derived do delete(f.url)
+    a,_:=parse_font_settings(`"wdth" 90`,true)
+    b,_:=parse_font_settings(`"wdth" 110`,true)
+    pending,_:=fontface_pick(1,400,false,0,a)
+    testing.expect(t,pending==nil && len(g_faces)==2)
+    _=fontface_settings_instance(0,400,b)
+    testing.expect_value(t,len(g_faces),3)
+    testing.expect(t,g_faces[1].raw_borrowed && g_faces[2].raw_borrowed)
+    g_faces[1].fonts[0]=&fonts[1]; g_faces[2].fonts[0]=&fonts[2]
+    fa,_:=fontface_pick(1,400,false,0,a)
+    fb,_:=fontface_pick(1,400,false,0,b)
+    normal,_:=fontface_pick(1,400,false,0)
+    testing.expect(t,fa==&fonts[1] && fb==&fonts[2] && normal==&fonts[0],"same weight must not alias axis instances")
+    testing.expect_value(t,len(g_faces),3)
+}

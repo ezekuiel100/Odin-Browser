@@ -85,6 +85,7 @@ Loaded_Face :: struct {
     raw_borrowed: bool,
     waiting_on:   int,  // índice+1 da face cujo download esta aguarda (0 = nenhum)
     is_var:       bool, // o `raw` tem eixo `wght` instanciável
+    settings: Font_Settings, // explicit CSS axis coordinates; participates in cache identity
     derived:      bool, // instância criada pelo `fontface_pick`, sem download próprio
     // O que vai para o atlas: a instância no `weight` (owned) ou o próprio `raw`
     // quando não há o que instanciar (fonte estática, ou o peso é o default).
@@ -397,7 +398,7 @@ fontface_reserve :: proc(fid: u8, weight: int, italic: bool, url: string, now: t
     for &f, i in g_faces {
         if f.state != .Failed do active += 1
         if f.state == .Failed && f.fonts[0] == nil do spare = i
-        if f.fam_id != fid || f.weight != weight || f.italic != italic do continue
+        if f.fam_id != fid || f.weight != weight || f.italic != italic || f.settings.n != 0 do continue
         if f.state != .Failed do return i, .Existing
         retry = i
         if f.url == url && (f.attempts >= FONT_MAX_ATTEMPTS || time.tick_diff(f.last_attempt, now) < FONT_RETRY_DELAY) {
@@ -522,8 +523,7 @@ face_worker :: proc(t: ^thread.Thread) {
     // face, porque cada peso que compartilha este arquivo quer a sua.
     is_var := false
     if payload != nil {
-        _, _, _, v := varfontpkg.weight_axis(payload)
-        is_var = v
+        is_var = varfontpkg.is_variable(payload)
     }
     when #config(FONTPROBE, false) {
         fmt.eprintfln("[FF] worker %s: err=%q status=%d bytes=%d -> sfnt=%d",
@@ -734,7 +734,10 @@ fontface_poll :: proc() -> bool {
         // → o próprio `raw` (comportamento de antes deste marco).
         f.payload = f.raw
         if f.is_var {
-            inst, e := varfontpkg.instantiate_weight(f.raw, f32(f.weight))
+            axes := make([dynamic]varfontpkg.Setting, context.temp_allocator)
+            append(&axes, varfontpkg.Setting{varfontpkg.TAG_WGHT, f32(f.weight)})
+            for k in 0..<f.settings.n do append(&axes, varfontpkg.Setting{f.settings.entries[k].tag, f.settings.entries[k].value})
+            inst, e := varfontpkg.instantiate(f.raw, axes[:])
             if e == .None {
                 f.payload = inst
             } else if e != .Default {
@@ -807,12 +810,12 @@ fontface_poll :: proc() -> bool {
 // example italic) happened to finish downloading first.
 // A escolha de peso é a mais próxima, com desempate para o mais PESADO (é o que
 // os navegadores fazem para pedidos ≥ 400).
-fontface_pick :: proc(fam_id: u8, weight: int, italic: bool, step: int) -> (^im.Font, f32) {
+fontface_pick :: proc(fam_id: u8, weight: int, italic: bool, step: int, settings: Font_Settings = {}) -> (^im.Font, f32) {
     if fam_id == 0 do return nil, 0
     best := -1
     best_cost := 1 << 30
     for f, i in g_faces {
-        if f.fam_id != fam_id do continue
+        if f.fam_id != fam_id || f.settings.n != 0 do continue
         // Distância à FAIXA da face (css-fonts §5.2: peso dentro da faixa casa).
         lo, hi := f.weight, f.weight
         if f.wmax > f.wmin do lo, hi = f.wmin, f.wmax
@@ -822,6 +825,14 @@ fontface_pick :: proc(fam_id: u8, weight: int, italic: bool, step: int) -> (^im.
         if dist == 0 && f.weight != weight do cost += 1
         if f.italic != italic do cost += 2000 // itálico errado é pior que peso errado
         if cost < best_cost { best_cost = cost; best = i }
+    }
+    if best >= 0 && settings.n > 0 && g_faces[best].is_var {
+        derived := fontface_settings_instance(best, weight, settings)
+        if derived >= 0 {
+            f := g_faces[derived]
+            if f.state == .Ready && f.fonts[step] != nil do return f.fonts[step], f.em
+        }
+        return nil, 0
     }
     if best >= 0 {
         b := g_faces[best]
@@ -965,4 +976,26 @@ font_atlas_batch_ready :: proc(batch: ^Font_Atlas_Batch, ready, loading: bool, n
     if loading && time.tick_diff(batch.since, now) < FONT_ATLAS_BATCH_DELAY do return false
     batch.waiting = false
     return true
+}
+
+// Derived coordinates borrow their parent's decoded bytes, but own their static
+// payload and atlas entries. Do not reserve by weight: wdth/opsz/custom axes may
+// have several instances at the same weight and URL.
+fontface_settings_instance :: proc(parent, weight: int, settings: Font_Settings) -> int {
+    sync.mutex_lock(&g_face_lock)
+    defer sync.mutex_unlock(&g_face_lock)
+    p := g_faces[parent]
+    for f,i in g_faces {
+        if f.fam_id==p.fam_id && f.url==p.url && f.italic==p.italic && f.weight==weight && f.settings==settings do return i
+    }
+    if p.state!=.Ready || p.raw==nil do return -1
+    active:=0
+    for f in g_faces do if f.state!=.Failed do active+=1
+    if active>=MAX_FACES do return -1
+    idx:=len(g_faces)
+    append(&g_faces, Loaded_Face{fam_id=p.fam_id,weight=weight,wmin=weight,wmax=weight,
+        italic=p.italic,url=strings.clone(p.url),state=.Ready,attempts=1,
+        last_attempt=time.tick_now(),derived=true,settings=settings})
+    face_borrow(idx,parent)
+    return idx
 }
