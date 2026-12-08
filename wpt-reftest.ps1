@@ -25,7 +25,8 @@ param(
     [switch]$Verbose,
     [int]$Width  = 800,
     [int]$Height = 600,
-    [string]$Browser = ""
+    [string]$Browser = "",
+    [string]$Report = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -228,4 +229,15 @@ $P = @($results | Where-Object { $_.Status -eq "PASS" }).Count
 $F = @($results | Where-Object { $_.Status -eq "FAIL" }).Count
 $E = @($results | Where-Object { $_.Status -eq "ERROR" }).Count
 Write-Host ("`nTOTAL: {0} PASS / {1} FAIL / {2} ERROR  (de {3})" -f $P, $F, $E, $results.Count) -ForegroundColor Cyan
+# Persist every named result, including errors, only after the complete run.
+if ($Report -ne "") {
+    $measurement = [ordered]@{
+        measuredAt = (Get-Date).ToString("o")
+        browserSha256 = (Get-FileHash -LiteralPath $browser -Algorithm SHA256).Hash
+        width = $Width; height = $Height; filter = $Filter
+        pass = $P; fail = $F; error = $E; total = $results.Count
+        results = $results
+    }
+    $measurement | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $Report -Encoding UTF8
+}
 if ($F -gt 0 -or $E -gt 0) { exit 1 } else { exit 0 }

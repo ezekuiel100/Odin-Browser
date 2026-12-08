@@ -1,0 +1,2905 @@
+{
+  "measuredAt": "2026-12-08T13:33:52.9041669-03:00",
+  "browserSha256": "18C89BB0E34998DAD7167DEC2B1C36A7F2FE414FA3EC18EE5622FD55FD1D73CD",
+  "width": 800,
+  "height": 600,
+  "filter": "",
+  "pass": 356,
+  "fail": 126,
+  "error": 0,
+  "total": 482,
+  "results": [
+    {
+      "Status": "PASS",
+      "Cat": "compositing",
+      "Reason": "diff=0px budget=10000 tol=1",
+      "Name": "css\\compositing\\root-element-background-margin-opacity.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "compositing",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\compositing\\root-element-background-transparency.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "compositing",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\compositing\\root-element-blend-mode.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "compositing",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\compositing\\root-element-filter.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "compositing",
+      "Reason": "diff=480000px budget=480000 tol=1",
+      "Name": "css\\compositing\\root-element-opacity.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-align",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-align\\baseline-of-scrollable-1a.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-align",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-align\\baseline-of-scrollable-1b.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-align",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-align\\baseline-of-scrollable-2.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-animations",
+      "Reason": "diff=13695px budget=480 tol=8",
+      "Name": "css\\css-animations\\animate-font-size-with-margin-override.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-animations",
+      "Reason": "diff=10000px budget=480 tol=8",
+      "Name": "css\\css-animations\\animation-delay-011.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-animations",
+      "Reason": "diff=40000px budget=480 tol=8",
+      "Name": "css\\css-animations\\animation-delay-012.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-animations",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-animations\\animation-duration-infinite.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-animations",
+      "Reason": "diff=1879px budget=480 tol=8",
+      "Name": "css\\css-animations\\animation-important-002.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-animations",
+      "Reason": "diff=80000px budget=480 tol=8",
+      "Name": "css\\css-animations\\animation-name-in-nested-shadow.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-animations",
+      "Reason": "diff=10000px budget=480 tol=8",
+      "Name": "css\\css-animations\\animation-name-in-shadow-part-inner-match.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-animations",
+      "Reason": "diff=10000px budget=480 tol=8",
+      "Name": "css\\css-animations\\animation-name-in-shadow-part-outer-match.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-animations",
+      "Reason": "diff=10000px budget=480 tol=8",
+      "Name": "css\\css-animations\\animation-name-in-shadow-part.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-animations",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-animations\\inheritance-pseudo-element.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-animations",
+      "Reason": "diff=20000px budget=480 tol=8",
+      "Name": "css\\css-animations\\svg-transform-animation.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-animations",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-animations\\transform-animation-under-large-scale.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-backgrounds",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-backgrounds\\background-attachment-fixed-inside-transform-1.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-backgrounds",
+      "Reason": "diff=0px budget=394 tol=60",
+      "Name": "css\\css-backgrounds\\background-attachment-local-hidden.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-backgrounds",
+      "Reason": "diff=480000px budget=480 tol=8",
+      "Name": "css\\css-backgrounds\\background-attachment-margin-root-001.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-backgrounds",
+      "Reason": "diff=480000px budget=480 tol=8",
+      "Name": "css\\css-backgrounds\\background-attachment-margin-root-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-backgrounds",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-backgrounds\\background-clip-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-backgrounds",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-backgrounds\\background-clip-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-backgrounds",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-backgrounds\\background-clip-004.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-backgrounds",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-backgrounds\\background-clip-005.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-backgrounds",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-backgrounds\\background-clip-006.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-backgrounds",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-backgrounds\\background-clip-007.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-backgrounds",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-backgrounds\\background-clip-008.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-backgrounds",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-backgrounds\\background-clip-010.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-borders",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-borders\\border-radius-currentcolor.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-borders",
+      "Reason": "diff=311px budget=480 tol=8",
+      "Name": "css\\css-borders\\border-radius-greater-than-width.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-borders",
+      "Reason": "diff=25092px budget=480 tol=8",
+      "Name": "css\\css-borders\\border-shape-absolute-coords-shape.tentative.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-borders",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-borders\\borders-on-sub-unit-sized-elements.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-borders",
+      "Reason": "diff=2268px budget=480 tol=8",
+      "Name": "css\\css-borders\\subpixel-border-width.tentative.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-borders",
+      "Reason": "diff=1813px budget=480 tol=8",
+      "Name": "css\\css-borders\\subpixel-borders-with-child-border-box-sizing.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-borders",
+      "Reason": "diff=1817px budget=480 tol=8",
+      "Name": "css\\css-borders\\subpixel-borders-with-child.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-break",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-break\\abspos-in-clipped-overflow-print.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-break",
+      "Reason": "diff=12500px budget=480 tol=8",
+      "Name": "css\\css-break\\abspos-in-offset-relpos.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-break",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-break\\abspos-in-opacity-000.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-break",
+      "Reason": "diff=10000px budget=480 tol=8",
+      "Name": "css\\css-break\\abspos-in-opacity-001.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-break",
+      "Reason": "diff=16000px budget=480 tol=8",
+      "Name": "css\\css-break\\abspos-in-opacity-002.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-break",
+      "Reason": "diff=11220px budget=480 tol=8",
+      "Name": "css\\css-break\\abspos-in-opacity-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-break",
+      "Reason": "diff=100px budget=480 tol=8",
+      "Name": "css\\css-break\\abspos-inside-relpos-inside-monolithic.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-break",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-break\\abspos-overflow-hidden-001-print.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-break",
+      "Reason": "diff=100px budget=480 tol=8",
+      "Name": "css\\css-break\\avoid-border-break.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-break",
+      "Reason": "diff=13500px budget=480 tol=8",
+      "Name": "css\\css-break\\background-image-003.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-break",
+      "Reason": "diff=9310px budget=480 tol=8",
+      "Name": "css\\css-break\\background-image-004.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-break",
+      "Reason": "diff=9110px budget=480 tol=8",
+      "Name": "css\\css-break\\background-image-005.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-cascade",
+      "Reason": "diff=686px budget=480 tol=8",
+      "Name": "css\\css-cascade\\all-prop-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-cascade",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-cascade\\all-prop-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-cascade",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-cascade\\all-prop-inherit-color.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-cascade",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-cascade\\all-prop-initial-color.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-cascade",
+      "Reason": "diff=823px budget=480 tol=8",
+      "Name": "css\\css-cascade\\all-prop-initial-visited.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-cascade",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-cascade\\all-prop-revert-color.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-cascade",
+      "Reason": "diff=2019px budget=480 tol=8",
+      "Name": "css\\css-cascade\\all-prop-revert-visited.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-cascade",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-cascade\\all-prop-unset-color.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-cascade",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-cascade\\all-prop-unset-visited.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-cascade",
+      "Reason": "diff=10000px budget=480 tol=8",
+      "Name": "css\\css-cascade\\import-conditional-001.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-cascade",
+      "Reason": "diff=10000px budget=480 tol=8",
+      "Name": "css\\css-cascade\\import-conditional-002.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-cascade",
+      "Reason": "diff=3780px budget=480 tol=8",
+      "Name": "css\\css-cascade\\important-prop.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-color",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-color\\a98rgb-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-color",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-color\\a98rgb-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-color",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-color\\a98rgb-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-color",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-color\\a98rgb-004.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-color",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-color\\background-color-hsl-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-color",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-color\\background-color-hsl-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-color",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-color\\background-color-hsl-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-color",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-color\\background-color-hsl-004.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-color",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-color\\background-color-rgb-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-color",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-color\\background-color-rgb-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-color",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-color\\background-color-rgb-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-color",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-color\\border-color-currentcolor.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-conditional",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-conditional\\container-queries\\multiple-conditions-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-conditional",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-conditional\\at-media-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-conditional",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-conditional\\at-media-002.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-conditional",
+      "Reason": "diff=5000px budget=480 tol=8",
+      "Name": "css\\css-conditional\\at-media-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-conditional",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-conditional\\at-media-content-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-conditional",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-conditional\\at-media-content-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-conditional",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-conditional\\at-media-whitespace-optional-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-conditional",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-conditional\\at-media-whitespace-optional-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-conditional",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-conditional\\at-supports-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-conditional",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-conditional\\at-supports-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-conditional",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-conditional\\at-supports-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-conditional",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-conditional\\at-supports-004.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-conditional",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-conditional\\at-supports-005.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-contain",
+      "Reason": "diff=200px budget=480 tol=8",
+      "Name": "css\\css-contain\\contain-animation-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-contain",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-contain\\contain-body-bg-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-contain",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-contain\\contain-body-bg-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-contain",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-contain\\contain-body-bg-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-contain",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-contain\\contain-body-bg-004.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-contain",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-contain\\contain-body-dir-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-contain",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-contain\\contain-body-dir-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-contain",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-contain\\contain-body-dir-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-contain",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-contain\\contain-body-dir-004.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-contain",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-contain\\contain-body-overflow-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-contain",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-contain\\contain-body-overflow-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-contain",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-contain\\contain-body-overflow-004.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-content",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-content\\attr-chained-pseudo-001.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-content",
+      "Reason": "diff=10000px budget=480 tol=8",
+      "Name": "css\\css-content\\element-replacement-gradient.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-content",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-content\\quotes-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-content",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-content\\quotes-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-content",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-content\\quotes-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-content",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-content\\quotes-004.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-content",
+      "Reason": "diff=192px budget=480 tol=8",
+      "Name": "css\\css-content\\quotes-005.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-content",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-content\\quotes-006.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-content",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-content\\quotes-007.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-content",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-content\\quotes-008.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-content",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-content\\quotes-009.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-content",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-content\\quotes-010.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-counter-styles",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-counter-styles\\counter-name-case-sensitive.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-counter-styles",
+      "Reason": "diff=4649px budget=480 tol=8",
+      "Name": "css\\css-counter-styles\\counter-suffix.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-display",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-display\\display-contents-alignment-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-display",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-display\\display-contents-alignment-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-display",
+      "Reason": "diff=271px budget=480 tol=8",
+      "Name": "css\\css-display\\display-contents-before-after-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-display",
+      "Reason": "diff=205px budget=480 tol=8",
+      "Name": "css\\css-display\\display-contents-before-after-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-display",
+      "Reason": "diff=445px budget=480 tol=8",
+      "Name": "css\\css-display\\display-contents-before-after-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-display",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-display\\display-contents-block-001.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-display",
+      "Reason": "diff=504px budget=480 tol=8",
+      "Name": "css\\css-display\\display-contents-block-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-display",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-display\\display-contents-button.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-display",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-display\\display-contents-details-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-display",
+      "Reason": "diff=115px budget=480 tol=8",
+      "Name": "css\\css-display\\display-contents-details.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-display",
+      "Reason": "diff=256px budget=480 tol=8",
+      "Name": "css\\css-display\\display-contents-fieldset-nested-legend.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-display",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-display\\display-contents-fieldset.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-flexbox",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-flexbox\\align-content-wrap-004.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-flexbox",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-flexbox\\align-self-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-flexbox",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-flexbox\\align-self-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-flexbox",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-flexbox\\align-self-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-flexbox",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-flexbox\\align-self-004.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-flexbox",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-flexbox\\align-self-005.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-flexbox",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-flexbox\\align-self-007.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-flexbox",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-flexbox\\align-self-008.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-flexbox",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-flexbox\\align-self-009.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-flexbox",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-flexbox\\align-self-011.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-flexbox",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-flexbox\\align-self-012.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-flexbox",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-flexbox\\align-self-013.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-fonts",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-fonts\\font-feature-settings-tibetan.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-fonts",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-fonts\\font-kerning-01.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-fonts",
+      "Reason": "diff=1760px budget=480 tol=8",
+      "Name": "css\\css-fonts\\font-size-adjust-order-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-fonts",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-fonts\\font-size-adjust-zero-1.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-fonts",
+      "Reason": "diff=430px budget=480 tol=8",
+      "Name": "css\\css-fonts\\font-size-adjust-zero-2.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-fonts",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-fonts\\font-size-xxx-large.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-fonts",
+      "Reason": "diff=615px budget=480 tol=8 [mismatch]",
+      "Name": "css\\css-fonts\\font-size-zero-1-ref.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-fonts",
+      "Reason": "diff=615px budget=480 tol=8 [mismatch]",
+      "Name": "css\\css-fonts\\font-size-zero-1.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-fonts",
+      "Reason": "diff=430px budget=480 tol=8",
+      "Name": "css\\css-fonts\\font-size-zero-2.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-fonts",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-fonts\\font-size-zero-3.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-fonts",
+      "Reason": "diff=0px budget=480 tol=8 [mismatch]",
+      "Name": "css\\css-fonts\\font-variant-emoji-1.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-fonts",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-fonts\\font-variant-emoji-2.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-fonts",
+      "Reason": "diff=410px budget=480 tol=8",
+      "Name": "css\\css-fonts\\font-variant-ligatures-11.optional.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-forms",
+      "Reason": "diff=2231px budget=480 tol=8",
+      "Name": "css\\css-forms\\button-base-appearance-rendering.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-forms",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-forms\\datetime-stacking-context.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-forms",
+      "Reason": "diff=2231px budget=480 tol=8",
+      "Name": "css\\css-forms\\input-button-base-appearance-rendering.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-forms",
+      "Reason": "diff=128px budget=480 tol=8",
+      "Name": "css\\css-forms\\input-color-base-appearance-rendering.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-forms",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-forms\\input-no-resizer.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-forms",
+      "Reason": "diff=5084px budget=480 tol=8",
+      "Name": "css\\css-forms\\input-number-base-appearance-rendering.tentative.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-forms",
+      "Reason": "diff=5083px budget=480 tol=8",
+      "Name": "css\\css-forms\\input-search-base-appearance-rendering.tentative.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-forms",
+      "Reason": "diff=5083px budget=480 tol=8",
+      "Name": "css\\css-forms\\input-text-base-appearance-rendering.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-forms",
+      "Reason": "diff=47018px budget=480 tol=8",
+      "Name": "css\\css-forms\\meter-base-appearance-custom-style-initial-rendering.tentative.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-forms",
+      "Reason": "diff=9472px budget=480 tol=8",
+      "Name": "css\\css-forms\\progress-base-appearance-rendering.tentative.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-forms",
+      "Reason": "diff=136px budget=480 tol=8 [mismatch]",
+      "Name": "css\\css-forms\\select-combobox-print.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-forms",
+      "Reason": "diff=7359px budget=480 tol=8",
+      "Name": "css\\css-forms\\textarea-base-appearance-rendering.tentative.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\anonymous-grid-items-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\child-border-box-and-max-content-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\child-border-box-and-max-content-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\empty-grid-within-flexbox.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\grid-calc-margin.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\grid-child-percent-basis-resize-1.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\grid-flex-spanning-items-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\grid-flexible-track-fractional-flex-factor.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\grid-flexible-track-free-space-distribution.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\grid-fragmentation-between-rows-001-print.tentative.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\grid-item-non-auto-height-stretch-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\grid-item-non-auto-height-stretch-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\grid-item-non-auto-height-stretch-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\grid-item-non-auto-height-stretch-004.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\grid-item-percentage-quirk-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\grid-item-percentage-quirk-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\grid-overflowing-item-below-container-is-painted.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\grid-overflowing-item-in-both-axes-is-painted.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\grid-overflowing-item-in-nonstart-cell-is-painted.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\grid-overflowing-item-right-of-container-is-painted.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\grid-overflowing-multiple-items-are-painted.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=100px budget=480 tol=8",
+      "Name": "css\\css-grid\\grid-with-orthogonal-child-within-flexbox.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\grid-within-flexbox-definite-change.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\grid-within-flexbox-indefinite.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\min-size-auto-overflow-clip.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\relative-grandchild.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-grid\\stretch-grid-item-button-overflow.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=204px budget=480 tol=8",
+      "Name": "css\\css-grid\\stretch-grid-item-checkbox-input.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-grid",
+      "Reason": "diff=261px budget=480 tol=8",
+      "Name": "css\\css-grid\\stretch-grid-item-radio-input.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-grid",
+      "Reason": "diff=880px budget=480 tol=8",
+      "Name": "css\\css-grid\\stretch-grid-item-text-input-overflow.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-images",
+      "Reason": "diff=468864px budget=480 tol=8",
+      "Name": "css\\css-images\\color-stop-currentcolor.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-images",
+      "Reason": "diff=1283px budget=40000 tol=1",
+      "Name": "css\\css-images\\conic-gradient-angle-negative.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-images",
+      "Reason": "diff=1283px budget=40000 tol=1",
+      "Name": "css\\css-images\\conic-gradient-angle.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-images",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-images\\conic-gradient-calc-angle-percentage.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-images",
+      "Reason": "diff=17943px budget=40000 tol=1",
+      "Name": "css\\css-images\\conic-gradient-center.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-images",
+      "Reason": "diff=9759px budget=480 tol=8",
+      "Name": "css\\css-images\\conic-gradient-color-with-sibling-index.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-images",
+      "Reason": "diff=10880px budget=480 tol=8",
+      "Name": "css\\css-images\\conic-gradient-line-height-relative-units-001.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-images",
+      "Reason": "diff=10880px budget=480 tol=8",
+      "Name": "css\\css-images\\conic-gradient-line-height-relative-units-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-images",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-images\\conic-gradient-line-height-relative-units-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-images",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-images\\conic-gradient-line-height-relative-units-004.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-images",
+      "Reason": "diff=40000px budget=40000 tol=1",
+      "Name": "css\\css-images\\cross-fade-premultiplied-alpha.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-images",
+      "Reason": "diff=244000px budget=300000 tol=8",
+      "Name": "css\\css-images\\cross-fade-target-alpha.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-inline",
+      "Reason": "diff=4764px budget=480 tol=8",
+      "Name": "css\\css-inline\\empty-span-size-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-lists",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-lists\\counter-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-lists",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-lists\\counter-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-lists",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-lists\\counter-003.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-lists",
+      "Reason": "diff=13476px budget=480 tol=8",
+      "Name": "css\\css-lists\\counter-004.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-lists",
+      "Reason": "diff=84px budget=480 tol=8",
+      "Name": "css\\css-lists\\counter-increment-inside-display-contents.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-lists",
+      "Reason": "diff=130px budget=480 tol=8",
+      "Name": "css\\css-lists\\counter-list-item-2.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-lists",
+      "Reason": "diff=394px budget=480 tol=8",
+      "Name": "css\\css-lists\\counter-list-item-3.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-lists",
+      "Reason": "diff=13086px budget=480 tol=8",
+      "Name": "css\\css-lists\\counter-list-item.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-lists",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-lists\\counter-order-display-contents.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-lists",
+      "Reason": "diff=10193px budget=480 tol=8",
+      "Name": "css\\css-lists\\counter-reset-increment-overflow-underflow.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-lists",
+      "Reason": "diff=55px budget=480 tol=8",
+      "Name": "css\\css-lists\\counter-reset-increment-set-display-contents.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-lists",
+      "Reason": "diff=55px budget=480 tol=8",
+      "Name": "css\\css-lists\\counter-reset-increment-set-display-none.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-logical",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-logical\\cascading-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-logical",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-logical\\logical-values-float-clear-1.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-logical",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-logical\\logical-values-float-clear-2.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-logical",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-logical\\logical-values-float-clear-3.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-logical",
+      "Reason": "diff=16326px budget=480 tol=8",
+      "Name": "css\\css-logical\\logical-values-float-clear-4.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-multicol",
+      "Reason": "diff=11000px budget=480 tol=8",
+      "Name": "css\\css-multicol\\abspos-after-spanner-static-pos.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-multicol",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-multicol\\abspos-after-spanner.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-multicol",
+      "Reason": "diff=10000px budget=480 tol=8",
+      "Name": "css\\css-multicol\\abspos-autopos-contained-by-viewport-000.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-multicol",
+      "Reason": "diff=10000px budget=480 tol=8",
+      "Name": "css\\css-multicol\\abspos-autopos-contained-by-viewport-001.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-multicol",
+      "Reason": "diff=35200px budget=480 tol=8",
+      "Name": "css\\css-multicol\\abspos-containing-block-outside-spanner.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-multicol",
+      "Reason": "diff=9950px budget=480 tol=8",
+      "Name": "css\\css-multicol\\abspos-multicol-in-second-outer-clipped.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-multicol",
+      "Reason": "diff=15000px budget=480 tol=8",
+      "Name": "css\\css-multicol\\always-balancing-before-column-span.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-multicol",
+      "Reason": "diff=14240px budget=480 tol=8",
+      "Name": "css\\css-multicol\\as-column-flex-item.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-multicol",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-multicol\\auto-fill-auto-size-001-print.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-multicol",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-multicol\\auto-fill-auto-size-002-print.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-multicol",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-multicol\\balance-break-avoidance-000.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-multicol",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-multicol\\balance-break-avoidance-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-overflow",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-overflow\\abspos-shrink-to-fit-with-scrollable-descendant.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-overflow",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-overflow\\button-with-scrollable-descendant.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-overflow",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-overflow\\clip-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-overflow",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-overflow\\clip-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-overflow",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-overflow\\clip-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-overflow",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-overflow\\clip-004.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-overflow",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-overflow\\clip-005.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-overflow",
+      "Reason": "diff=100px budget=480 tol=8",
+      "Name": "css\\css-overflow\\clip-006.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-overflow",
+      "Reason": "diff=100px budget=480 tol=8",
+      "Name": "css\\css-overflow\\clip-007.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-overflow",
+      "Reason": "diff=2366px budget=480 tol=8",
+      "Name": "css\\css-overflow\\clip-008.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-overflow",
+      "Reason": "diff=12500px budget=480 tol=8",
+      "Name": "css\\css-overflow\\display-flex-svg-overflow-default.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-overflow",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-overflow\\float-with-relpos-and-transform.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-page",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-page\\basic-pagination-001-print.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-page",
+      "Reason": "diff=816px budget=480 tol=8",
+      "Name": "css\\css-page\\basic-pagination-002-print.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-page",
+      "Reason": "diff=34250px budget=480 tol=8",
+      "Name": "css\\css-page\\basic-pagination-003-print.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-page",
+      "Reason": "diff=0px budget=480 tol=8 [mismatch]",
+      "Name": "css\\css-page\\basic-pagination-004-print.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-page",
+      "Reason": "diff=478px budget=480 tol=8 [mismatch]",
+      "Name": "css\\css-page\\basic-pagination-005-print.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-page",
+      "Reason": "diff=355153px budget=480 tol=8",
+      "Name": "css\\css-page\\body-background-slr-print.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-page",
+      "Reason": "diff=203347px budget=480 tol=8",
+      "Name": "css\\css-page\\body-background-srl-print.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-page",
+      "Reason": "diff=69521px budget=480 tol=8",
+      "Name": "css\\css-page\\body-background-vlr-print.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-page",
+      "Reason": "diff=129925px budget=480 tol=8",
+      "Name": "css\\css-page\\body-background-vrl-print.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-page",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-page\\fixedpos-001-print.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-page",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-page\\fixedpos-002-print.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-page",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-page\\fixedpos-003-print.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-position",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-position\\nested-inline-abspos-child-with-siblings.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-position",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-position\\nested-inline-abspos-child.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-position",
+      "Reason": "diff=800px budget=480 tol=8",
+      "Name": "css\\css-position\\position-absolute-center-001.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-position",
+      "Reason": "diff=2000px budget=480 tol=8",
+      "Name": "css\\css-position\\position-absolute-center-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-position",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-position\\position-absolute-center-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-position",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-position\\position-absolute-center-004.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-position",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-position\\position-absolute-center-006.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-position",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-position\\position-absolute-center-007.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-position",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-position\\position-absolute-fieldset.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-position",
+      "Reason": "diff=10000px budget=480 tol=8",
+      "Name": "css\\css-position\\position-absolute-fit-content.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-position",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-position\\position-absolute-in-inline-margin-top.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-position",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-position\\position-absolute-large-negative-inset.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-pseudo",
+      "Reason": "diff=130px budget=480 tol=8",
+      "Name": "css\\css-pseudo\\before-as-flex-container.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-pseudo",
+      "Reason": "diff=0px budget=480 tol=8 [mismatch]",
+      "Name": "css\\css-pseudo\\file-selector-button-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-pseudo",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-pseudo\\first-letter-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-pseudo",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-pseudo\\first-letter-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-pseudo",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-pseudo\\first-letter-003.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-pseudo",
+      "Reason": "diff=708px budget=480 tol=8",
+      "Name": "css\\css-pseudo\\first-letter-004.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-pseudo",
+      "Reason": "diff=3226px budget=480 tol=8",
+      "Name": "css\\css-pseudo\\first-letter-005.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-pseudo",
+      "Reason": "diff=1610px budget=480 tol=8",
+      "Name": "css\\css-pseudo\\first-letter-c0.tentative.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-pseudo",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-pseudo\\first-letter-capitalize-supplementary-char.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-pseudo",
+      "Reason": "diff=5210px budget=480 tol=8",
+      "Name": "css\\css-pseudo\\first-letter-digraph.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-pseudo",
+      "Reason": "diff=2445px budget=480 tol=8",
+      "Name": "css\\css-pseudo\\first-letter-exclude-block-child-marker.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-pseudo",
+      "Reason": "diff=1424px budget=480 tol=8",
+      "Name": "css\\css-pseudo\\first-letter-exclude-inline-child-marker.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-rhythm",
+      "Reason": "diff=3800px budget=480 tol=8",
+      "Name": "css\\css-rhythm\\content-based-height-rounds-up-to-step-unit.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-rhythm",
+      "Reason": "diff=4900px budget=480 tol=8",
+      "Name": "css\\css-rhythm\\definite-height-rounds-up-to-next-multiple-of-step-unit.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-rhythm",
+      "Reason": "diff=6700px budget=480 tol=8",
+      "Name": "css\\css-rhythm\\definite-height-rounds-up-to-step-unit.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-rhythm",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-rhythm\\definite-height-same-as-step-unit.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-rhythm",
+      "Reason": "diff=10000px budget=480 tol=8",
+      "Name": "css\\css-rhythm\\zero-outer-size-rounded-up-to-block-step-size.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-ruby",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-ruby\\empty-ruby-base-container.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-ruby",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-ruby\\empty-ruby-text-container-abs.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-ruby",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-ruby\\empty-ruby-text-container-float.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-ruby",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-ruby\\empty-ruby-text-container.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-ruby",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-ruby\\improperly-contained-annotation-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-ruby",
+      "Reason": "diff=2414px budget=480 tol=8 [mismatch]",
+      "Name": "css\\css-ruby\\interlinear-block-margin-box.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-ruby",
+      "Reason": "diff=2510px budget=480 tol=8",
+      "Name": "css\\css-ruby\\intra-base-white-space-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-ruby",
+      "Reason": "diff=198px budget=480 tol=8",
+      "Name": "css\\css-ruby\\nested-ruby-pairing-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-ruby",
+      "Reason": "diff=155px budget=480 tol=8",
+      "Name": "css\\css-ruby\\pseudo-first-letter.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-ruby",
+      "Reason": "diff=827px budget=480 tol=8",
+      "Name": "css\\css-ruby\\pseudo-first-line.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-ruby",
+      "Reason": "diff=64359px budget=480 tol=8",
+      "Name": "css\\css-ruby\\rb-display-001.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-ruby",
+      "Reason": "diff=5261px budget=480 tol=8",
+      "Name": "css\\css-ruby\\rbc-rtc-basic-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-scroll-snap",
+      "Reason": "diff=100px budget=480 tol=8",
+      "Name": "css\\css-scroll-snap\\large-scroll-margin-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-scroll-snap",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-scroll-snap\\scroll-snap-root-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-scrollbars",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-scrollbars\\input-scrollbar-color.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-scrollbars",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-scrollbars\\scrollbar-color-006.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-scrollbars",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-scrollbars\\scrollbar-color-007.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-scrollbars",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-scrollbars\\scrollbar-color-008.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-scrollbars",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-scrollbars\\scrollbar-color-009.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-scrollbars",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-scrollbars\\scrollbar-color-010.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-scrollbars",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-scrollbars\\scrollbar-color-011.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-scrollbars",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-scrollbars\\scrollbar-color-012.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-scrollbars",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-scrollbars\\transparent-on-root.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-shadow",
+      "Reason": "diff=63px budget=480 tol=8",
+      "Name": "css\\css-shadow\\same-rules-bug-2044746.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-shadow",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-shadow\\scoped-reference-animation-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-sizing",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-sizing\\abspos-auto-sizing-fit-content-percentage-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-sizing",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-sizing\\abspos-auto-sizing-fit-content-percentage-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-sizing",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-sizing\\abspos-auto-sizing-fit-content-percentage-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-sizing",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-sizing\\abspos-auto-sizing-fit-content-percentage-004.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-sizing",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-sizing\\abspos-auto-sizing-fit-content-percentage-005.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-sizing",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-sizing\\abspos-auto-sizing-fit-content-percentage-006.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-sizing",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-sizing\\abspos-auto-sizing-fit-content-percentage-007.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-sizing",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-sizing\\abspos-auto-sizing-fit-content-percentage-008.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-sizing",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-sizing\\abspos-stretch-indefinite-cb.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-sizing",
+      "Reason": "diff=59996px budget=480 tol=8",
+      "Name": "css\\css-sizing\\abspos-stretch-replaced-percentage-child.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-sizing",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-sizing\\auto-scrollbar-inside-stf-abspos.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-sizing",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-sizing\\block-size-with-min-or-max-content-2.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-tables",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-tables\\absolute-tables-007.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-tables",
+      "Reason": "diff=3000px budget=480 tol=8",
+      "Name": "css\\css-tables\\absolute-tables-008.tentative.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-tables",
+      "Reason": "diff=3000px budget=480 tol=8",
+      "Name": "css\\css-tables\\absolute-tables-009.tentative.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-tables",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-tables\\absolute-tables-010.tentative.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-tables",
+      "Reason": "diff=800px budget=480 tol=8",
+      "Name": "css\\css-tables\\absolute-tables-011.tentative.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-tables",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-tables\\absolute-tables-012.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-tables",
+      "Reason": "diff=1870px budget=480 tol=8",
+      "Name": "css\\css-tables\\absolute-tables-013.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-tables",
+      "Reason": "diff=9150px budget=480 tol=8",
+      "Name": "css\\css-tables\\absolute-tables-014.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-tables",
+      "Reason": "diff=10000px budget=480 tol=8",
+      "Name": "css\\css-tables\\absolute-tables-015.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-tables",
+      "Reason": "diff=10200px budget=480 tol=8",
+      "Name": "css\\css-tables\\absolute-tables-016.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-tables",
+      "Reason": "diff=78400px budget=480 tol=8",
+      "Name": "css\\css-tables\\anonymous-table-cell-margin-collapsing.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-tables",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-tables\\anonymous-table-ws-001.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-text",
+      "Reason": "diff=0px budget=480 tol=8 [mismatch]",
+      "Name": "css\\css-text\\text-stroke-width-subpixel.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-text-decor",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-text-decor\\line-through-vertical.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-text-decor",
+      "Reason": "diff=246px budget=480 tol=8",
+      "Name": "css\\css-text-decor\\ruby-text-decoration-01.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-text-decor",
+      "Reason": "diff=0px budget=480 tol=8 [mismatch]",
+      "Name": "css\\css-text-decor\\text-combine-emphasis.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-text-decor",
+      "Reason": "diff=5325px budget=480 tol=8",
+      "Name": "css\\css-text-decor\\text-decoration-color.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-text-decor",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-text-decor\\text-decoration-decorating-box-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-text-decor",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-text-decor\\text-decoration-dotted-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-text-decor",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-text-decor\\text-decoration-dotted-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-text-decor",
+      "Reason": "diff=40px budget=480 tol=8",
+      "Name": "css\\css-text-decor\\text-decoration-inset-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-text-decor",
+      "Reason": "diff=194px budget=480 tol=8",
+      "Name": "css\\css-text-decor\\text-decoration-inset-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-text-decor",
+      "Reason": "diff=245px budget=480 tol=8",
+      "Name": "css\\css-text-decor\\text-decoration-inset-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-text-decor",
+      "Reason": "diff=336px budget=480 tol=8",
+      "Name": "css\\css-text-decor\\text-decoration-inset-004.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-text-decor",
+      "Reason": "diff=8px budget=480 tol=8",
+      "Name": "css\\css-text-decor\\text-decoration-inset-005.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-transforms",
+      "Reason": "diff=3996px budget=1290 tol=159 [mismatch]",
+      "Name": "css\\css-transforms\\2d-rotate-001.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-transforms",
+      "Reason": "diff=0px budget=480 tol=8 [mismatch]",
+      "Name": "css\\css-transforms\\2d-rotate-notref.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-transforms",
+      "Reason": "diff=0px budget=480 tol=8 [mismatch]",
+      "Name": "css\\css-transforms\\2d-rotate-ref.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-transforms",
+      "Reason": "diff=10000px budget=480 tol=8",
+      "Name": "css\\css-transforms\\3d-rendering-context-and-abspos.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-transforms",
+      "Reason": "diff=10000px budget=480 tol=8",
+      "Name": "css\\css-transforms\\3d-rendering-context-and-fixpos.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-transforms",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-transforms\\3d-rendering-context-and-inline.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-transforms",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-transforms\\3d-rendering-context-and-z-ordering-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-transforms",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-transforms\\3d-rendering-context-and-z-ordering-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-transforms",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-transforms\\3d-rendering-context-and-z-ordering-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-transforms",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-transforms\\3dtransform-and-filter-no-perspective-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-transforms",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-transforms\\3dtransform-and-position-sticky-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-transforms",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-transforms\\3dtransform-and-position-sticky-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-transforms",
+      "Reason": "diff=0px budget=2 tol=1",
+      "Name": "css\\css-transforms\\backface-visibility-001.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-ui",
+      "Reason": "diff=160px budget=480 tol=8 [mismatch]",
+      "Name": "css\\css-ui\\accent-color-checkbox-checked-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-ui",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-ui\\accent-color-parent-currentcolor.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-ui",
+      "Reason": "diff=49px budget=480 tol=8 [mismatch]",
+      "Name": "css\\css-ui\\accent-color-radio-checked-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-ui",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-ui\\accent-color-visited.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-ui",
+      "Reason": "diff=0px budget=2 tol=1",
+      "Name": "css\\css-ui\\appearance-auto-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-ui",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-ui\\appearance-auto-details-list-item.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-ui",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-ui\\appearance-auto-input-non-widget-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-ui",
+      "Reason": "diff=0px budget=2 tol=1",
+      "Name": "css\\css-ui\\appearance-button-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-ui",
+      "Reason": "diff=0px budget=2 tol=1",
+      "Name": "css\\css-ui\\appearance-checkbox-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-ui",
+      "Reason": "diff=0px budget=2 tol=1",
+      "Name": "css\\css-ui\\appearance-listbox-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-ui",
+      "Reason": "diff=0px budget=2 tol=1",
+      "Name": "css\\css-ui\\appearance-menulist-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-ui",
+      "Reason": "diff=0px budget=2 tol=1",
+      "Name": "css\\css-ui\\appearance-menulist-button-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-values",
+      "Reason": "diff=100px budget=4400 tol=1",
+      "Name": "css\\css-values\\angle-units-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-values",
+      "Reason": "diff=100px budget=4400 tol=1",
+      "Name": "css\\css-values\\angle-units-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-values",
+      "Reason": "diff=100px budget=4400 tol=1",
+      "Name": "css\\css-values\\angle-units-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-values",
+      "Reason": "diff=100px budget=4400 tol=1",
+      "Name": "css\\css-values\\angle-units-004.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-values",
+      "Reason": "diff=100px budget=4400 tol=1",
+      "Name": "css\\css-values\\angle-units-005.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-values",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-values\\attr-color-invalid-cast.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-values",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-values\\attr-color-valid.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-values",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-values\\attr-in-max.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-values",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-values\\attr-in-slotted.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-values",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-values\\attr-length-invalid-cast.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-values",
+      "Reason": "diff=200px budget=480 tol=8",
+      "Name": "css\\css-values\\attr-length-valid-zero-nofallback.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-values",
+      "Reason": "diff=200px budget=480 tol=8",
+      "Name": "css\\css-values\\attr-length-valid-zero.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-variables",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-variables\\variable-declaration-01.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-variables",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-variables\\variable-declaration-02.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-variables",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-variables\\variable-declaration-03.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-variables",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-variables\\variable-declaration-04.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-variables",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-variables\\variable-declaration-05.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-variables",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-variables\\variable-declaration-06.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-variables",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-variables\\variable-declaration-07.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-variables",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-variables\\variable-declaration-08.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-variables",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-variables\\variable-declaration-09.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-variables",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-variables\\variable-declaration-10.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-variables",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-variables\\variable-declaration-11.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-variables",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-variables\\variable-declaration-12.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-will-change",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-will-change\\will-change-abspos-cb-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-will-change",
+      "Reason": "diff=199px budget=480 tol=8",
+      "Name": "css\\css-will-change\\will-change-abspos-cb-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-will-change",
+      "Reason": "diff=199px budget=480 tol=8",
+      "Name": "css\\css-will-change\\will-change-abspos-cb-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-will-change",
+      "Reason": "diff=199px budget=480 tol=8",
+      "Name": "css\\css-will-change\\will-change-fixedpos-cb-001.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-will-change",
+      "Reason": "diff=20000px budget=480 tol=8",
+      "Name": "css\\css-will-change\\will-change-fixedpos-cb-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-will-change",
+      "Reason": "diff=199px budget=480 tol=8",
+      "Name": "css\\css-will-change\\will-change-fixedpos-cb-004.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-will-change",
+      "Reason": "diff=20000px budget=480 tol=8",
+      "Name": "css\\css-will-change\\will-change-fixedpos-cb-005.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-will-change",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-will-change\\will-change-fixpos-cb-contain-1.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-will-change",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-will-change\\will-change-fixpos-cb-filter-1.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-will-change",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-will-change\\will-change-fixpos-cb-height-1.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-will-change",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-will-change\\will-change-fixpos-cb-offset-path-1.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-will-change",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-will-change\\will-change-fixpos-cb-perspective-1.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-writing-modes",
+      "Reason": "diff=7200px budget=480 tol=8",
+      "Name": "css\\css-writing-modes\\abs-pos-border-offset-001.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-writing-modes",
+      "Reason": "diff=9600px budget=480 tol=8",
+      "Name": "css\\css-writing-modes\\abs-pos-border-offset-002.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-writing-modes",
+      "Reason": "diff=9740px budget=480 tol=8",
+      "Name": "css\\css-writing-modes\\abs-pos-border-offset-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-writing-modes",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-writing-modes\\abs-pos-replaced-vrl-001.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-writing-modes",
+      "Reason": "diff=43900px budget=480 tol=8",
+      "Name": "css\\css-writing-modes\\abs-pos-with-replaced-child.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-writing-modes",
+      "Reason": "diff=572px budget=480 tol=8",
+      "Name": "css\\css-writing-modes\\available-size-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-writing-modes",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-writing-modes\\available-size-002.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-writing-modes",
+      "Reason": "diff=572px budget=480 tol=8",
+      "Name": "css\\css-writing-modes\\available-size-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-writing-modes",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-writing-modes\\available-size-004.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-writing-modes",
+      "Reason": "diff=286px budget=480 tol=8",
+      "Name": "css\\css-writing-modes\\available-size-005.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "css-writing-modes",
+      "Reason": "diff=4856px budget=480 tol=8",
+      "Name": "css\\css-writing-modes\\available-size-006.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "css-writing-modes",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\css-writing-modes\\available-size-007.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "filter-effects",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\filter-effects\\blur-clip-stacking-context-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "filter-effects",
+      "Reason": "diff=9856px budget=480 tol=8 [mismatch]",
+      "Name": "css\\filter-effects\\blur-clip-stacking-context-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "filter-effects",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\filter-effects\\clip-under-filter-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "filter-effects",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\filter-effects\\clip-under-filter-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "filter-effects",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\filter-effects\\clip-under-filter-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "filter-effects",
+      "Reason": "diff=13124px budget=16000 tol=5",
+      "Name": "css\\filter-effects\\css-filters-animation-blur.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "filter-effects",
+      "Reason": "diff=10000px budget=37500 tol=1",
+      "Name": "css\\filter-effects\\css-filters-animation-brightness.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "filter-effects",
+      "Reason": "diff=17387px budget=10000 tol=1",
+      "Name": "css\\filter-effects\\css-filters-animation-combined-001.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "filter-effects",
+      "Reason": "diff=10000px budget=480 tol=8",
+      "Name": "css\\filter-effects\\css-filters-animation-contrast.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "filter-effects",
+      "Reason": "diff=2775px budget=480 tol=8",
+      "Name": "css\\filter-effects\\css-filters-animation-drop-shadow.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "filter-effects",
+      "Reason": "diff=10000px budget=10000 tol=1",
+      "Name": "css\\filter-effects\\css-filters-animation-grayscale.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "filter-effects",
+      "Reason": "diff=10000px budget=480 tol=8",
+      "Name": "css\\filter-effects\\css-filters-animation-hue-rotate.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "mediaqueries",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\mediaqueries\\aspect-ratio-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "mediaqueries",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\mediaqueries\\aspect-ratio-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "mediaqueries",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\mediaqueries\\aspect-ratio-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "mediaqueries",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\mediaqueries\\aspect-ratio-004.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "mediaqueries",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\mediaqueries\\aspect-ratio-005.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "mediaqueries",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\mediaqueries\\aspect-ratio-006.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "mediaqueries",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\mediaqueries\\device-aspect-ratio-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "mediaqueries",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\mediaqueries\\device-aspect-ratio-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "mediaqueries",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\mediaqueries\\device-aspect-ratio-004.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "mediaqueries",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\mediaqueries\\device-aspect-ratio-006.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "mediaqueries",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\mediaqueries\\mq-calc-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "mediaqueries",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\mediaqueries\\mq-calc-006.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "motion",
+      "Reason": "diff=20000px budget=480 tol=8",
+      "Name": "css\\motion\\offset-anchor-transform-box-fill-box-001.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "motion",
+      "Reason": "diff=20000px budget=480 tol=8",
+      "Name": "css\\motion\\offset-anchor-transform-box-fill-box-002.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "motion",
+      "Reason": "diff=20000px budget=480 tol=8",
+      "Name": "css\\motion\\offset-anchor-transform-box-fill-box-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "motion",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\motion\\offset-distance-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "motion",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\motion\\offset-distance-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "motion",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\motion\\offset-distance-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "motion",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\motion\\offset-distance-004.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "motion",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\motion\\offset-distance-005.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "motion",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\motion\\offset-distance-006.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "motion",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\motion\\offset-distance-007.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "motion",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\motion\\offset-distance-008.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "motion",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\motion\\offset-distance-009.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "printing",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\printing\\animations-print.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "printing",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\printing\\fragmented-inline-block-002-print.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "printing",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\printing\\input-file-print.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "printing",
+      "Reason": "diff=187px budget=480 tol=8 [mismatch]",
+      "Name": "css\\printing\\input-password-print.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "printing",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\printing\\negative-overflow-print.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "printing",
+      "Reason": "diff=2402px budget=480 tol=8",
+      "Name": "css\\printing\\pseudo-animations-print.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "printing",
+      "Reason": "diff=211px budget=480 tol=8",
+      "Name": "css\\printing\\select-combobox-print.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "printing",
+      "Reason": "diff=722px budget=480 tol=8",
+      "Name": "css\\printing\\transition-in-media-print.tentative.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "printing",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\printing\\zero-size-001-print.tentative.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "printing",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\printing\\zero-size-002-print.tentative.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "printing",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\printing\\zero-size-003-print.tentative.html"
+    },
+    {
+      "Status": "FAIL",
+      "Cat": "selectors",
+      "Reason": "diff=628px budget=480 tol=8",
+      "Name": "css\\selectors\\child-indexed-no-parent.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "selectors",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\selectors\\dir-pseudo-in-has.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "selectors",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\selectors\\dir-selector-ltr-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "selectors",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\selectors\\dir-selector-ltr-002.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "selectors",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\selectors\\dir-selector-ltr-003.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "selectors",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\selectors\\dir-selector-rtl-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "selectors",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\selectors\\dir-selector-white-space-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "selectors",
+      "Reason": "diff=0px budget=30 tol=255",
+      "Name": "css\\selectors\\dir-style-01a.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "selectors",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\selectors\\dir-style-02a.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "selectors",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\selectors\\dir-style-03a.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "selectors",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\selectors\\has-style-sharing-001.html"
+    },
+    {
+      "Status": "PASS",
+      "Cat": "selectors",
+      "Reason": "diff=0px budget=480 tol=8",
+      "Name": "css\\selectors\\has-style-sharing-002.html"
+    }
+  ]
+}

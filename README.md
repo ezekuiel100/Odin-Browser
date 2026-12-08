@@ -22,23 +22,29 @@ O que ele **tem**, medido e não prometido, está na tabela abaixo.
 
 ## Estado
 
-Todos os números foram medidos em **2026-08-03**, na árvore que está aqui.
+As datas são por suíte; resultados sem data na tabela são históricos de
+**2026-08-03**. A rodada de **2026-12-08** inclui as alterações locais de layout.
 
 | Suíte | Resultado | O que cobre |
 |---|---|---|
-| Testes de unidade (`test.ps1`) | **2904 / 2904** ✅ | 7 pacotes: 1868 js · 758 ui · 163 css · 81 html · 20 brotli · 10 woff2 · 4 net |
-| Reftests do WPT | **353 PASS / 128 FAIL / 0 ERRO** (de 481) | conformidade de CSS e layout contra as referências da spec |
+| Testes de unidade (`test.ps1`) | **3992 / 3992** (2026-12-08) | 8 pacotes: 2367 js · 1289 ui · 210 css · 81 html · 20 brotli · 10 woff2 · 6 net · 9 varfont |
+| Reftests do WPT | **356 PASS / 126 FAIL / 0 ERRO** (482 casos, 2026-12-08) | conformidade de CSS e layout contra as referências da spec; [resultados e comparação histórica](tests/compliance-measurements/summary-20261208.json) |
 | html5lib, tree-construction | **1689 / 1709** (12 diff, **0 crash**) | conformidade de `parse_document`/`parse_fragment`, o tree builder principal |
 | html5lib, tokenizer | **7028 / 7036** | conformidade do emissor `--tokenize` nos estados suportados |
 | Test262 ampliado | **10089 PASS / 10565 FAIL / 62 ERROR / 340 SKIP** (21056 variantes, 2026-11-22, commit `98cd35e`) | 10848 arquivos de 1482 diretorios, upstream fixado em `2a1ade303f72`; scripts, 163 variantes de modulos e 916 async. Os ERROR sao 46 timeouts e 16 abortos nativos; SKIP tem motivo de host explicito. Inclui recursos ausentes e testes de propostas: nao representa percentual de uma edicao do ECMAScript. [Baseline e reproducao](docs/TESTING.md#test262-cobertura-e-comparação-por-teste). |
-| Golden de layout | 17 fixtures | regressão de geometria, com nome e número |
+| Golden de layout | **28 PASS / 4 FAIL / 1 nova** (33 fixtures, 2026-12-08) | regressão de geometria; fixture nova gravada automaticamente não conta como PASS |
 | Portão de pintura | 73 asserções | caixa no lugar certo mas **não pintada** — o ponto cego do golden |
 
-Do índice de propriedades do CSS no MDN (526 propriedades), **354 são
-reconhecidas** — e 78 dessas são reconhecidas mas inertes *(esta linha é de
-2026-07-30, não da medição de hoje)*. A honestidade sobre a
-degradação é uma regra do projeto: cada gap conhecido tem um teste que diz
-exatamente **qual** é.
+No WPT, 14 falhas da lista histórica agora passam e há 12 falhas fora daquela
+lista; nenhum nome antigo ficou sem medição. O agregado sozinho esconde essas
+duas mudanças. As quatro diferenças do golden estão nomeadas no resumo acima.
+
+O levantamento CSS de 2026-07-30 (354 nomes reconhecidos em 526 e 78 então
+classificados como inertes) é **histórico**, não uma medição atual de suporte.
+O detector atual de propriedades inertes cobre explicitamente apenas
+`touch-action`. Um `css_inert.txt` vazio não comprova suporte completo às outras
+propriedades nem aos seus valores e contextos. Veja os
+[limites e a reprodução da medição](docs/TESTING.md).
 
 ### O que funciona
 

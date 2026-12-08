@@ -420,7 +420,7 @@ css_prop_is_known :: proc(p: string) -> bool {
 
 css_unknown_report :: proc() {
     css_gap_report(g_css_unknown, "css_unknown.txt", "CSS propriedades desconhecidas")
-    css_gap_report(g_css_inert, "css_inert.txt", "CSS reconhecidas sem efeito (gaps confirmados)")
+    css_gap_report(g_css_inert, "css_inert.txt", "CSS inertes observadas (cobertura parcial: apenas touch-action; vazio nao comprova suporte completo)")
 }
 
 css_gap_report :: proc(counts: map[string]int, path, title: string) {

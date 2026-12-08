@@ -1,0 +1,88 @@
+{
+  "date": "2026-12-08",
+  "commit": "1bfd803ad489bff852dd2f4de1990dca8289a41c",
+  "workingTreeChangesIncluded": true,
+  "browserSha256": "18C89BB0E34998DAD7167DEC2B1C36A7F2FE414FA3EC18EE5622FD55FD1D73CD",
+  "wpt": {
+    "pass": 356,
+    "fail": 126,
+    "error": 0,
+    "total": 482,
+    "width": 800,
+    "height": 600
+  },
+  "historicalComparison": {
+    "historicalFailToPass": [
+      "css\\css-animations\\transform-animation-under-large-scale.html",
+      "css\\css-backgrounds\\background-attachment-local-hidden.html",
+      "css\\css-borders\\border-radius-greater-than-width.html",
+      "css\\css-conditional\\at-media-content-001.html",
+      "css\\css-grid\\grid-with-orthogonal-child-within-flexbox.html",
+      "css\\css-position\\position-absolute-in-inline-margin-top.html",
+      "css\\css-transforms\\3dtransform-and-filter-no-perspective-001.html",
+      "css\\css-variables\\variable-declaration-11.html",
+      "css\\css-variables\\variable-declaration-12.html",
+      "css\\css-writing-modes\\abs-pos-replaced-vrl-001.html",
+      "css\\css-writing-modes\\available-size-002.html",
+      "css\\css-writing-modes\\available-size-004.html",
+      "css\\css-writing-modes\\available-size-005.html",
+      "css\\css-writing-modes\\available-size-007.html"
+    ],
+    "failOutsideHistoricalList": [
+      "css\\css-animations\\animation-name-in-shadow-part-outer-match.html",
+      "css\\css-animations\\animation-name-in-shadow-part.html",
+      "css\\css-display\\display-contents-block-002.html",
+      "css\\css-fonts\\font-size-adjust-order-001.html",
+      "css\\css-logical\\logical-values-float-clear-4.html",
+      "css\\css-tables\\absolute-tables-008.tentative.html",
+      "css\\css-tables\\absolute-tables-009.tentative.html",
+      "css\\css-tables\\absolute-tables-011.tentative.html",
+      "css\\css-transforms\\3d-rendering-context-and-abspos.html",
+      "css\\css-writing-modes\\abs-pos-border-offset-001.html",
+      "css\\css-writing-modes\\abs-pos-border-offset-002.html",
+      "css\\css-writing-modes\\abs-pos-with-replaced-child.html"
+    ],
+    "historicalNotMeasured": []
+  },
+  "unit": {
+    "pass": 3992,
+    "fail": 0,
+    "packages": {
+      "css": 210,
+      "ui": 1289,
+      "js": 2367,
+      "html": 81,
+      "net": 6,
+      "brotli": 20,
+      "woff2": 10,
+      "varfont": 9
+    }
+  },
+  "layoutGolden": {
+    "pass": 28,
+    "fail": 4,
+    "newUnvalidated": 1,
+    "failures": [
+      "grid-named-placement",
+      "grid-negative-lines",
+      "inline-block-contains-float",
+      "narrow-word-overflow"
+    ]
+  },
+  "cssInertCoverage": {
+    "complete": false,
+    "properties": [
+      "touch-action"
+    ]
+  },
+  "notRerun": [
+    "html5lib-tree",
+    "html5lib-tokenizer",
+    "test262",
+    "paint-check"
+  ],
+  "diagnosticJsonChecks": {
+    "emptyObservedMapPreservesPartialCoverage": true,
+    "touchActionCountedWithPartialCoverage": true
+  }
+}

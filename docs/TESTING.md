@@ -6,7 +6,7 @@ outro enxerga.
 
 | Portão | Comando | O que pega | O que **não** pega |
 |---|---|---|---|
-| Unidade | `.\test.ps1` | Lógica de 7 pacotes. É o gate oficial. | Qualquer coisa que só apareça na página inteira. |
+| Unidade | `.\test.ps1` | Lógica de 8 pacotes. É o gate oficial. | Qualquer coisa que só apareça na página inteira. |
 | Reftests do WPT | `.\wpt-reftest.ps1` | Conformidade de layout/CSS contra referências da spec. | Métrica de texto — ele compara o nosso render com a **nossa própria** referência, e o erro cancela dos dois lados. |
 | Golden de layout | `.\layout-golden.ps1` | Regressão de geometria, com precisão de nome e número. | Caixa no lugar certo e **não pintada**. |
 | Pintura | `.\paint-check.ps1` | Exatamente o ponto cego acima: afirma regiões visíveis/esmaecidas/recortadas. | Aparência fina; nada aqui depende de fonte ou antialiasing. |
@@ -15,16 +15,47 @@ outro enxerga.
 | html5lib | `.\html5lib-test.ps1`, `.\html5lib-tokenizer.ps1` | Conformidade do parser de HTML. | — |
 | Oráculo visual | `.\oracle-diff.ps1` | Distância até o **Chrome** em sites reais. É o único que enxerga métrica de fonte. | Nada é automático: o número é ruidoso, ver abaixo. |
 
-## `wpt-baseline-fails.txt` é a autoridade, não o placar
+## Baseline WPT e medições por nome
 
-O arquivo lista, **por nome**, os testes do WPT que se sabe falharem hoje. Ele é
-versionado de propósito: `353/128` é um placar agregado, e placar agregado **não
-prova ausência de regressão** — dá para consertar dois e quebrar dois e o número
-não se mexe. O que vale é o diff nomeado contra essa lista.
+`wpt-baseline-fails.txt` registra as falhas da última medição completa indicada
+no README. É um snapshot, não uma lista permanente de defeitos atuais. Compare
+os nomes: totais iguais podem esconder correções e regressões simultâneas.
 
-⚠️ O arquivo é UTF-8 **com BOM** e CRLF. Não o "normalize": já aconteceu de um
-passo intermediário reencodar um dos lados e o diff acusar 132 consertos que eram
-só ausência de medição.
+```powershell
+.\wpt-reftest.ps1 -Browser .\_local\builds\compliance-20261208.exe -Report _local/reports/wpt-atual.json
+```
+
+`-Report` grava todos os resultados nomeados (PASS, FAIL e ERROR), motivos,
+viewport, filtro, data e SHA256 do executável depois do `TOTAL:`. Uma rodada
+filtrada ou interrompida não pode substituir o baseline completo. Preserve o
+relatório anterior e examine as transições antes de atualizar a lista; ERROR
+não é correção. O runner continua saindo com código 1 para FAIL ou ERROR.
+
+O baseline é UTF-8 **com BOM** e CRLF. Preserve esse formato na atualização.
+
+A medição de 2026-12-08 está em
+[`summary-20261208.json`](../tests/compliance-measurements/summary-20261208.json)
+e o resultado de cada reftest em
+[`wpt-20261208.json`](../tests/compliance-measurements/wpt-20261208.json).
+A lista anterior de 128 falhas foi preservada em
+[`wpt-fails-historical.txt`](../tests/compliance-measurements/wpt-fails-historical.txt).
+A comparação com essa lista indica transições históricas, não atribui ganhos
+a uma correção específica. Para essa atribuição, use A/B entre binários.
+
+## Limites do diagnóstico de propriedades CSS
+
+`css_prop_is_known` mede reconhecimento do nome, não implementação completa de
+valores, layout, pintura ou interação. `css_prop_is_inert` contém atualmente
+apenas `touch-action`: é uma lista explícita de gaps confirmados, não uma
+auditoria de todas as propriedades reconhecidas.
+
+`css_inert.txt` e o objeto `css_inert` de `--diagnose` contam ocorrências dessa
+lista nas declarações processadas. Relatório vazio significa somente que o
+coletor não observou essas ocorrências naquela execução. Não comprova suporte
+completo, nem ausência de outros comportamentos inertes ou parciais. O JSON
+expõe `css_inert_coverage.complete=false` e os nomes cobertos; o relatório de
+texto informa a cobertura no cabeçalho. Suporte deve ser demonstrado por testes
+de comportamento com valores e contextos identificados.
 
 ## A/B entre binários
 
