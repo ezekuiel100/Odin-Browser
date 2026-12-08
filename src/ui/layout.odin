@@ -507,6 +507,9 @@ Box :: struct {
     // grid item (linha 1-based; 0 = auto-place)
     grid_col_start: int, grid_col_span: int,
     grid_row_start: int, grid_row_span: int,
+    // Parent-owned placement keys for exported container baselines. Physical
+    // item offsets can differ inside one line because of cross-axis alignment.
+    layout_cell: [2]i32,
     grid_col_start_auto, grid_col_end_auto: bool, // linha `auto` (só p/ o filho absoluto)
     grid_row_start_auto, grid_row_end_auto: bool,
     // Filho ABSOLUTO de um grid (CSS Grid §9.1): bordas da ÁREA do grid que lhe
@@ -2932,9 +2935,6 @@ layout_box :: proc(b: ^Box, x, y, avail_w: f32, force_w: f32 = -1, force_h: f32 
     }
     if b.is_flex {
         content_h = layout_flex(b, avail_h)
-        // posição estática dos abspos filhos, alinhada pelo flex (o content box do
-        // container é a caixa de alinhamento; usa a altura definida se houver).
-        set_flex_static(b, avail_h >= 0 ? avail_h : content_h)
     } else if b.is_grid {
         content_h = layout_grid(b, avail_h)
     } else if b.is_table && table_has_structure(b) {
@@ -3976,6 +3976,17 @@ image_dims :: proc(b: ^Box) -> (f32, f32) {
 // Row/column, wrapping in both directions, order, alignment and flexible lengths.
 // Intrinsic sizing, baseline and orthogonal writing modes remain partial.
 
+@(private="file")
+flex_main_horizontal :: proc(b: ^Box) -> bool {
+    return (b.flex_dir == .Row) == (b.writing_mode == .Horizontal)
+}
+
+@(private="file")
+flex_intrinsic_gap_x :: proc(b: ^Box) -> f32 {
+    if b.writing_mode == .Horizontal do return b.gap_pct ? 0 : b.gap
+    return b.row_gap_pct ? 0 : b.row_gap
+}
+
 // Children de um container flex/grid na ordem VISUAL: ordena por `order` (estável,
 // mantendo a ordem do DOM entre iguais) e, em flex, inverte se row/column-reverse.
 // Devolve um array temp de ponteiros; o b.children original (ordem do DOM) fica
@@ -4024,6 +4035,39 @@ resolve_child_minmax_h :: proc(child: ^Box, avail_h: f32) {
 
 @(private="file")
 layout_flex :: proc(b: ^Box, avail_h: f32 = -1) -> f32 {
+    // Resolve logical flex axes once. The sizing algorithms below operate on
+    // physical width/height and must see the corresponding gaps and directions.
+    dir, reverse, wrap_reverse := b.flex_dir,b.flex_reverse,b.flex_wrap_reverse
+    gap, row_gap := b.gap,b.row_gap
+    defer {
+        b.flex_dir=dir; b.flex_reverse=reverse; b.flex_wrap_reverse=wrap_reverse
+        b.gap=gap; b.row_gap=row_gap
+    }
+    if b.writing_mode == .Horizontal {
+        if b.direction == .Rtl {
+            if dir == .Row { b.flex_reverse = !reverse }
+            else { b.flex_wrap_reverse = !wrap_reverse }
+        }
+    } else {
+        b.flex_dir = dir == .Row ? .Column : .Row
+        if dir == .Row {
+            b.flex_reverse = reverse != (b.direction == .Rtl)
+            b.flex_wrap_reverse = wrap_reverse != (b.writing_mode == .Vertical_Rl)
+        } else {
+            b.flex_reverse = reverse != (b.writing_mode == .Vertical_Rl)
+            b.flex_wrap_reverse = wrap_reverse != (b.direction == .Rtl)
+        }
+        inline_gap := b.gap_pct ? (avail_h >= 0 ? max(0,b.gap_frac*avail_h+b.gap_off) : 0) : gap
+        block_gap := b.row_gap_pct ? max(0,b.row_gap_frac*b.content_w+b.row_gap_off) : row_gap
+        b.gap=block_gap; b.row_gap=inline_gap
+    }
+    content_h := layout_flex_physical(b,avail_h)
+    set_flex_static(b,avail_h >= 0 ? avail_h : content_h)
+    return content_h
+}
+
+@(private="file")
+layout_flex_physical :: proc(b: ^Box, avail_h: f32 = -1) -> f32 {
     if b.flex_dir == .Column do return layout_flex_column(b, avail_h)
 
     cw := b.content_w
@@ -4083,6 +4127,7 @@ layout_flex :: proc(b: ^Box, avail_h: f32 = -1) -> f32 {
         append(&lines, [2]int{0, n})
     }
 
+    for ln,j in lines do for i in ln[0] ..< ln[1] do kids[i].layout_cell = {i32(j),i32(i)}
     if !b.flex_wrap do return flex_row_line(b, kids, 0, n, cw, gap, b.content_y, bases, grows, shrinks, inner_bases, mins, maxs, avail_h, avail_h)
 
     // A wrapping container remains multi-line even if only ONE line is collected.
@@ -4118,6 +4163,10 @@ layout_flex :: proc(b: ^Box, avail_h: f32 = -1) -> f32 {
 @(private="file")
 box_baseline :: proc(b: ^Box, last: bool = false) -> f32 {
     if b.writing_mode != .Horizontal do return b.h
+    if b.is_flex || b.is_grid {
+        if c := container_baseline_child(b,last); c != nil do return c.y-b.y+box_baseline(c,last)
+        return b.h
+    }
     found := false
     result := b.h
     for &it in b.inlines {
@@ -4132,6 +4181,36 @@ box_baseline :: proc(b: ^Box, last: bool = false) -> f32 {
         if !found || last { result = v; found = true }
     }
     return result
+}
+
+// Export the baseline of the start/endmost placed item, rather than the first
+// DOM child. Baseline-sharing participants on that row take precedence.
+@(private="file")
+container_baseline_child :: proc(b: ^Box, last: bool) -> ^Box {
+    chosen: ^Box
+    line_reverse := b.is_flex && b.flex_wrap_reverse
+    item_reverse := b.is_flex && (b.flex_reverse != (b.flex_dir == .Row && b.direction == .Rtl))
+    for c in b.children {
+        if c.pos == .Absolute || c.pos == .Fixed do continue
+        if chosen == nil { chosen = c; continue }
+        line_better := (last != line_reverse) ? c.layout_cell[0] > chosen.layout_cell[0] : c.layout_cell[0] < chosen.layout_cell[0]
+        if c.layout_cell[0] != chosen.layout_cell[0] {
+            if line_better do chosen = c
+            continue
+        }
+        // Column flex exports cross-axis baselines from its end items, without
+        // forming a sharing group along this axis.
+        if b.is_grid || b.flex_dir == .Row {
+            ca := item_cross_align(b,c); ba := item_cross_align(b,chosen)
+            want: Flex_Align = last ? .LastBaseline : .Baseline
+            cp := ca == want && !c.margin_top_auto && !c.margin_bottom_auto
+            bp := ba == want && !chosen.margin_top_auto && !chosen.margin_bottom_auto
+            if cp != bp { if cp do chosen = c; continue }
+        }
+        item_better := (last != item_reverse) ? c.layout_cell[1] > chosen.layout_cell[1] : c.layout_cell[1] < chosen.layout_cell[1]
+        if item_better do chosen = c
+    }
+    return chosen
 }
 
 // Vertical text exports a central baseline along the physical horizontal axis.
@@ -4222,7 +4301,7 @@ flex_row_line :: proc(b: ^Box, kids: []^Box, s, e: int, cw, gap, cross_y: f32, b
         auto_share = jfree / f32(n_autos)
         soff = 0; between = gap
     } else {
-        j_unsafe := b.justify_ovf == .Unsafe
+        j_unsafe := b.justify_ovf != .Safe
         soff, between = flex_justify(b.justify, j_unsafe ? cw - used : jfree, gap, cnt, j_unsafe)
     }
 
@@ -4238,6 +4317,7 @@ flex_row_line :: proc(b: ^Box, kids: []^Box, s, e: int, cw, gap, cross_y: f32, b
         cmt, cmb := node_margins(c)
         oc := c.h + cmt + cmb
         ai := item_cross_align(b, c) // align-self sobrescreve align-items
+        if ai == .Stretch && (c.has_height || c.height_mc || (c.has_height_pct && percent_h >= 0)) do ai = .Start
         ai = safe_align(ai, item_cross_safe(b, c), line, oc)
         if b.flex_wrap_reverse {
             if ai == .Start { ai = .End } else if ai == .End { ai = .Start }
@@ -4366,6 +4446,7 @@ layout_flex_column :: proc(b: ^Box, avail_h: f32 = -1) -> f32 {
         s = e
     }
     line_w := make([]f32, len(lines), context.temp_allocator)
+    for ln,j in lines do for i in ln[0] ..< ln[1] do kids[i].layout_cell = {i32(j),i32(i)}
     cross_used := b.gap * f32(max(0, len(lines)-1))
     for ln, j in lines {
         for i in ln[0] ..< ln[1] do line_w[j] = max(line_w[j], cross[i] + kids[i].margin[3] + kids[i].margin[1])
@@ -4431,7 +4512,7 @@ flex_column_line :: proc(b: ^Box, kids: []^Box, cross, bases, grows, shrinks, in
         used += finals[i] + cmt + cmb
     }
     jfree := definite ? main_avail - used : 0
-    soff, between := flex_justify(b.justify, jfree, gap, n, b.justify_ovf == .Unsafe)
+    soff, between := flex_justify(b.justify, jfree, gap, n, b.justify_ovf != .Safe)
     n_autos := 0
     for child in kids { if child.margin_top_auto do n_autos += 1; if child.margin_bottom_auto do n_autos += 1 }
     auto_share: f32
@@ -4457,6 +4538,7 @@ flex_column_line :: proc(b: ^Box, kids: []^Box, cross, bases, grows, shrinks, in
         if (b.flex_reverse ? child.margin_bottom_auto : child.margin_top_auto) do cy += auto_share
         cmt, cmb := node_margins(child)
         ai := item_cross_align(b, child) // align-self sobrescreve align-items
+        if ai == .Stretch && !flex_col_stretch_w(b,child) do ai = .Start
         ai = safe_align(ai, item_cross_safe(b, child), cw, cross[i] + child.margin[3] + child.margin[1])
         if b.flex_wrap_reverse {
             if ai == .Start { ai = .End } else if ai == .End { ai = .Start }
@@ -4550,6 +4632,7 @@ layout_grid :: proc(b: ^Box, avail_h: f32 = -1) -> f32 {
     }
     col_of, row_of, cspan_of, rspan_of := grid_place(items[:], n_primary, b.grid_flow_col, b.grid_flow_dense)
     grid_sub_clamp(b, nc, col_of, row_of, cspan_of, rspan_of)
+    for it,i in items do it.layout_cell = {i32(row_of[i]),i32(col_of[i])}
 
     // colunas IMPLÍCITAS (só no fluxo por coluna, onde são a razão de ser da
     // prop): estendem a lista de trilhas ciclando grid-auto-columns. No fluxo por
@@ -4624,12 +4707,22 @@ layout_grid :: proc(b: ^Box, avail_h: f32 = -1) -> f32 {
     intrinsic_h := row_gap * f32(max(0, nrows-1))
     for h in row_h do intrinsic_h += h
     if !has_h && imp_r == nil {
+        measured_gap := row_gap
         if b.row_gap_pct do row_gap = max(0, b.row_gap_frac*intrinsic_h+b.row_gap_off)
+        resolve_again := abs(row_gap-measured_gap) > 0.001
         for r in 0 ..< nrows {
             t := Grid_Track{kind = .Auto}
             if r < b.grid_row_track_n { t = b.grid_row_tracks[r] }
             else if b.grid_auto_row_n > 0 { t = b.grid_auto_rows[(r-b.grid_row_track_n) % b.grid_auto_row_n] }
-            if t.kind == .Pct do row_h[r] = max(t.min_px, t.value * intrinsic_h)
+            resolve_again = resolve_again || (t.de_minmax && (t.kind == .Pct || t.min_pct > 0)) || (t.max_kind == .FitContent && t.fit_pct)
+            if t.kind == .Pct && !t.de_minmax do row_h[r] = max(t.min_px, t.value * intrinsic_h)
+        }
+        if resolve_again {
+            // The final gap/percentage limits change the space shared by spans
+            // and fr tracks. Resolve them against the intrinsic height once,
+            // without feeding the resulting overflow back into that height.
+            clear(&virt)
+            row_h = grid_row_heights(b,items[:],widths,xs,col_of,cspan_of,row_of,rspan_of,nrows,col_gap,row_gap,intrinsic_h,true,&virt)
         }
     }
     // posições y das linhas — align-content distribui a sobra vertical (só se height definida)
@@ -4642,7 +4735,7 @@ layout_grid :: proc(b: ^Box, avail_h: f32 = -1) -> f32 {
         out := make([dynamic]Grid_Contrib, context.temp_allocator)
         for it, i in items {
             if grid_is_sub(it, .Column) do continue // já expandido em `virt`
-            append(&out, Grid_Contrib{row_of[i], rspan_of[i], it.h + it.margin[0] + it.margin[2]})
+            append(&out, grid_row_contribution(it,row_of[i],rspan_of[i]))
         }
         for v in virt do append(&out, v)
         b.sg_contrib = out[:]
@@ -4790,7 +4883,11 @@ layout_grid :: proc(b: ^Box, avail_h: f32 = -1) -> f32 {
 // grid_flatten_cols; linhas: Grid_Contrib via passe de medida); (2) o pai IMPÕE
 // a geometria pronta (grid_sub_impose → grid_sub_tracks no filho).
 // `axis`: .Row = eixo inline (colunas), .Column = eixo de bloco (linhas).
-Grid_Contrib :: struct { start, span: int, size: f32 }
+Grid_Contrib :: struct {
+    start, span: int,
+    size, minimum: f32,
+    specified, explicit_min: bool,
+}
 
 @(private="file")
 grid_is_sub :: proc(it: ^Box, axis: Flex_Dir) -> bool {
@@ -5016,28 +5113,20 @@ grid_row_heights :: proc(b: ^Box, items: []^Box, widths, xs: []f32, col_of, cspa
         else if b.grid_auto_row_n > 0 do trk[r] = b.grid_auto_rows[(r - b.grid_row_track_n) % b.grid_auto_row_n]
     }
 
-    // base pelas trilhas
-    fr_total: f32 = 0
-    for r in 0 ..< nrows {
-        t := trk[r]
-        switch t.kind {
-        case .Fixed:
-            if !t.de_minmax do row_h[r] = t.value
-            growth[r] = t.value
-        case .Pct:
-            if has_h {
-                if !t.de_minmax do row_h[r] = t.value*ch
-                growth[r] = t.value*ch
-            }
-        case .Fr:    is_fr[r] = true; fr_total += t.value
-        case .Auto:
-        }
-        row_h[r] = max(row_h[r], track_min(t, ch))
-        growth[r] = max(growth[r], row_h[r])
+    // Indefinite percentages contribute as auto during intrinsic sizing.
+    for &t in trk {
+        if t.kind == .Pct && !has_h { t.kind = .Auto; t.max_kind = .Auto }
+        if t.max_kind == .FitContent && t.fit_pct && !has_h do t.max_kind = .Auto
     }
-
-    // conteúdo: mede cada item e engorda as linhas auto/implícitas até caber
-    sub_spans := make([dynamic]Grid_Contrib, context.temp_allocator) // itens de subgrid com span > 1
+    fr_total: f32
+    for t,r in trk {
+        if t.kind == .Fixed { if !t.de_minmax do row_h[r] = t.value; growth[r] = t.value }
+        if t.kind == .Pct { if !t.de_minmax do row_h[r] = t.value*ch; growth[r] = t.value*ch }
+        if t.kind == .Fr { is_fr[r] = true; fr_total += t.value }
+        row_h[r] = max(row_h[r],track_min(t,ch))
+        growth[r] = max(growth[r],row_h[r])
+    }
+    contributions := make([dynamic]Grid_Contrib, context.temp_allocator)
     for it, i in items {
         sw := grid_extent(xs, widths, col_of[i], cspan_of[i])
         resolve_box_edges(it, sw)
@@ -5062,16 +5151,12 @@ grid_row_heights :: proc(b: ^Box, items: []^Box, widths, xs: []f32, col_of, cspa
                 for c in it.sg_contrib {
                     top := c.start == 0 ? it.margin[0] + it.border_w[0] + it.padding[0] : half
                     bot := c.start + c.span >= rs ? it.margin[2] + it.border_w[2] + it.padding[2] : half
-                    v := Grid_Contrib{r0 + c.start, min(c.span, nrows - r0 - c.start), c.size + top + bot}
+                    v := c
+                    v.start = r0+c.start; v.span = min(c.span,nrows-v.start)
+                    v.size += top+bot; v.minimum += top+bot
                     if v.start >= nrows || v.span < 1 do continue
                     if virt != nil do append(virt, v)
-                    if v.span == 1 {
-                        t := trk[v.start]
-                        fixed := t.kind == .Fixed || (t.kind == .Pct && has_h)
-                        if !fixed do row_h[v.start] = max(row_h[v.start], v.size)
-                    } else {
-                        append(&sub_spans, v)
-                    }
+                    append(&contributions,v)
                 }
                 it.sg_contrib = nil
                 continue
@@ -5079,73 +5164,9 @@ grid_row_heights :: proc(b: ^Box, items: []^Box, widths, xs: []f32, col_of, cspa
         } else {
             layout_box(it, b.content_x, b.content_y, sw, fw, -1, cb_h=has_h ? ch : -1)
         }
-        if rs != 1 do continue
-        t := trk[r0]
-        fixed := (t.kind == .Fixed || (t.kind == .Pct && has_h)) && !t.de_minmax
-        if fixed do continue
-        margins := it.margin[0]+it.margin[2]
-        if t.min_kind != .Fixed {
-            floor := grid_item_min_h(it, t, ch, has_h)
-            row_h[r0] = max(row_h[r0], floor+margins)
-        }
-        if t.kind == .Auto || (t.kind == .Pct && !has_h) {
-            limit := it.h+margins
-            if t.max_kind == .FitContent do limit = min(limit,t.fit_pct ? (has_h ? t.value*ch : limit) : t.value)
-            growth[r0] = max(growth[r0],limit)
-        }
+        append(&contributions,grid_row_contribution(it,r0,rs))
     }
-    for r in 0 ..< nrows do growth[r] = max(growth[r], row_h[r])
-
-    // Equal-span items read the same bases/limits, then publish planned increases.
-    for span in 2 ..= nrows {
-        for maximum in 0 ..< 2 {
-            planned := make([]f32,nrows,context.temp_allocator)
-            for it, i in items {
-                if rspan_of[i] != span do continue
-                start := row_of[i]
-                count := min(span,nrows-start)
-                values := make([]f32,count,context.temp_allocator)
-                limits := make([]f32,count,context.temp_allocator)
-                weights := make([]f32,count,context.temp_allocator)
-                has_fr := false
-                for r in start ..< start+count do has_fr = has_fr || is_fr[r]
-                for j in 0 ..< count {
-                    r := start+j; t := trk[r]
-                    values[j] = maximum == 1 ? growth[r] : row_h[r]
-                    limits[j] = values[j]
-                    eligible := maximum == 1 ? t.kind == .Auto || (t.kind == .Pct && !has_h) : (!has_fr && t.min_kind != .Fixed && (t.kind == .Auto || (t.kind == .Pct && !has_h)))
-                    if eligible {
-                        limits[j] = FLT_MAX; weights[j] = 1
-                        if maximum == 1 && t.max_kind == .FitContent && (!t.fit_pct || has_h) do limits[j] = max(values[j],t.fit_pct ? t.value*ch : t.value)
-                    }
-                }
-                if has_fr do continue // flexible spans have a separate fr calculation
-                need := it.h+it.margin[0]+it.margin[2]-row_gap*f32(count-1)
-                before := make([]f32,count,context.temp_allocator); copy(before,values)
-                grid_grow_span(values,limits,weights,need)
-                for j in 0 ..< count do planned[start+j] = max(planned[start+j],values[j]-before[j])
-            }
-            for r in 0 ..< nrows {
-                if maximum == 0 { row_h[r] += planned[r] } else { growth[r] += planned[r] }
-                growth[r] = max(growth[r],row_h[r])
-            }
-        }
-    }
-
-    // itens de SUBGRID que atravessam linhas: o que faltar é repartido por igual
-    // entre as linhas não fixas cobertas (depois dos spans dos itens diretos).
-    for v in sub_spans {
-        cur := grid_span_gap(row_h, v.start, v.span, row_gap)
-        if v.size <= cur do continue
-        count := 0
-        for rr in v.start ..< v.start + v.span {
-            if !(trk[rr].kind == .Fixed || (trk[rr].kind == .Pct && has_h) || (is_fr[rr] && has_h)) do count += 1
-        }
-        if count == 0 do continue
-        for rr in v.start ..< v.start + v.span {
-            if !(trk[rr].kind == .Fixed || (trk[rr].kind == .Pct && has_h) || (is_fr[rr] && has_h)) do row_h[rr] += (v.size - cur) / f32(count)
-        }
-    }
+    grid_resolve_row_contributions(trk,row_h,growth,contributions[:],row_gap,ch)
 
     for r in 0 ..< nrows {
         growth[r] = max(growth[r], row_h[r])
@@ -5160,10 +5181,10 @@ grid_row_heights :: proc(b: ^Box, items: []^Box, widths, xs: []f32, col_of, cspa
         // every crossing item, even when a track's minimum is explicitly zero.
         frac: f32
         for r in 0 ..< nrows do if is_fr[r] do frac = max(frac,row_h[r]/max(1,trk[r].value))
-        for it, i in items {
-            start := row_of[i]; count := min(rspan_of[i],nrows-start)
+        for v in contributions {
+            start := v.start; count := v.span
             values := make([]f32,count,context.temp_allocator); copy(values,row_h[start:start+count])
-            need := it.h+it.margin[0]+it.margin[2]-row_gap*f32(max(0,count-1))
+            need := v.size-row_gap*f32(max(0,count-1))
             grid_resolve_fr(trk[start:start+count],values,need)
             for j in 0 ..< count do if is_fr[start+j] && trk[start+j].value > 0 do frac = max(frac,values[j]/trk[start+j].value)
         }
@@ -5173,6 +5194,111 @@ grid_row_heights :: proc(b: ^Box, items: []^Box, widths, xs: []f32, col_of, cspa
     return row_h
 }
 
+// Measured block-axis contributions retain the leaf's preferred/minimum-size
+// semantics through nested subgrids; a subgrid's used height is not a leaf size.
+@(private="file")
+grid_row_contribution :: proc(it: ^Box, start, span: int) -> Grid_Contrib {
+    extra := it.padding[0]+it.padding[2]+bw_y(it)
+    minimum := it.h
+    if it.has_minh { minimum = it.box_sizing == .Border ? max(extra,it.minh) : it.minh+extra }
+    else if it.scroll_container { minimum = extra }
+    margins := it.margin[0]+it.margin[2]
+    return Grid_Contrib{start=start,span=span,size=it.h+margins,minimum=minimum+margins,
+        specified=it.has_height,explicit_min=it.has_minh}
+}
+
+// The same five intrinsic sizing phases used for columns apply to rows. Process
+// leaf contributions from ordinary items and subgrid together, including fr.
+@(private="file")
+grid_resolve_row_contributions :: proc(tracks: []Grid_Track, bases, growth: []f32, contributions: []Grid_Contrib, gap, available: f32) {
+    n := len(tracks)
+    for v in contributions {
+        if v.span != 1 do continue
+        r := v.start; t := tracks[r]
+        if (t.kind == .Fixed || t.kind == .Pct) && !t.de_minmax do continue
+        minimum: f32
+        switch t.min_kind {
+        case .Auto:
+            minimum = v.minimum
+            if (t.kind == .Fixed || t.kind == .Pct) && !v.specified && !v.explicit_min do minimum = min(minimum,max(bases[r],t.kind == .Pct ? t.value*available : t.value))
+        case .MinContent, .MaxContent: minimum = v.size
+        case .Fixed, .FitContent:
+        }
+        bases[r] = max(bases[r],minimum)
+        if t.kind == .Auto {
+            limit := v.size
+            if t.max_kind == .FitContent do limit = min(limit,t.fit_pct ? t.value*available : t.value)
+            growth[r] = max(growth[r],limit)
+        }
+    }
+    for r in 0 ..< n do growth[r] = max(growth[r],bases[r])
+    for span in 2 ..= n {
+        for phase in 0 ..< 5 {
+            maximum := phase >= 3
+            planned := make([]f32,n,context.temp_allocator)
+            for v in contributions {
+                if v.span != span do continue
+                start := v.start
+                has_fr := false
+                for r in start ..< start+span do has_fr = has_fr || tracks[r].kind == .Fr
+                if has_fr && (phase != 0 || !(v.explicit_min || v.specified)) do continue
+                values := make([]f32,span,context.temp_allocator)
+                limits := make([]f32,span,context.temp_allocator)
+                weights := make([]f32,span,context.temp_allocator)
+                for j in 0 ..< span {
+                    r := start+j; t := tracks[r]
+                    values[j] = maximum ? max(growth[r],bases[r]) : bases[r]
+                    if !t.de_minmax && t.kind == .Fixed do values[j] = max(values[j],t.value)
+                    if !t.de_minmax && t.kind == .Pct do values[j] = max(values[j],t.value*available)
+                    limits[j] = values[j]
+                    eligible := false
+                    if has_fr { eligible = t.kind == .Fr && t.min_kind != .Fixed }
+                    else {
+                        switch phase {
+                        case 0: eligible = t.min_kind == .Auto || t.min_kind == .MinContent || t.min_kind == .MaxContent
+                        case 1: eligible = t.min_kind == .MinContent || t.min_kind == .MaxContent
+                        case 2: eligible = t.min_kind == .MaxContent
+                        case 3: eligible = t.kind == .Auto
+                        case 4: eligible = t.kind == .Auto && t.max_kind != .MinContent
+                        }
+                        if (t.kind == .Fixed || t.kind == .Pct) && !t.de_minmax do eligible = false
+                    }
+                    if eligible {
+                        weights[j] = has_fr ? max(0,t.value) : 1
+                        limits[j] = FLT_MAX
+                        if t.kind == .Fixed do limits[j] = max(values[j],t.value)
+                        if t.kind == .Pct do limits[j] = max(values[j],t.value*available)
+                        if maximum && t.max_kind == .FitContent do limits[j] = max(values[j],t.fit_pct ? t.value*available : t.value)
+                    }
+                }
+                need := phase == 0 ? v.minimum : v.size
+                if phase == 0 && !v.specified && !v.explicit_min {
+                    fixed_maxima := true
+                    cap := gap*f32(span-1)
+                    for r in start ..< start+span {
+                        t := tracks[r]
+                        fixed_maxima = fixed_maxima && (t.kind == .Fixed || t.kind == .Pct)
+                        cap += max(bases[r],t.kind == .Pct ? t.value*available : t.value)
+                    }
+                    if fixed_maxima do need = min(need,cap)
+                }
+                need -= gap*f32(span-1)
+                before := make([]f32,span,context.temp_allocator); copy(before,values)
+                grid_grow_span(values,limits,weights,need)
+                if !maximum {
+                    for w,j in weights do if w > 0 do limits[j] = FLT_MAX
+                    grid_grow_span(values,limits,weights,need)
+                }
+                for j in 0 ..< span do planned[start+j] = max(planned[start+j],values[j]-before[j])
+            }
+            for r in 0 ..< n {
+                if maximum { growth[r] = max(bases[r],growth[r])+planned[r] }
+                else { bases[r] += planned[r]; growth[r] = max(growth[r],bases[r]) }
+            }
+        }
+    }
+}
+
 // Alinhamento efetivo de um item de grid na célula: justify-self/align-self do
 // item (se definidos) sobrescrevem justify-items/align-items do container.
 @(private="file")
@@ -5180,17 +5306,6 @@ grid_item_align :: proc(b, it: ^Box) -> (ji, ai: Flex_Align) {
     ji = it.has_justify_self ? it.justify_self : b.justify_items
     ai = it.has_align_self   ? it.align_self   : b.align_items
     return
-}
-
-// Soma dos tamanhos de [i, i+span) com os gaps internos (base p/ dimensionar linhas
-// antes de saber a distribuição de align-content).
-@(private="file")
-grid_span_gap :: proc(sizes: []f32, i, span: int, gap: f32) -> f32 {
-    s: f32 = 0
-    e := min(i + span, len(sizes))
-    for k in i ..< e do s += sizes[k]
-    s += gap * f32(max(0, e - i - 1))
-    return s
 }
 
 // Extensão (border-box) de uma célula que ocupa [i, i+span) trilhas, a partir das
@@ -5489,20 +5604,7 @@ grid_item_min_w :: proc(it: ^Box, t: Grid_Track, cw: f32, available_h: f32 = -1)
     }
     return 0
 }
-@(private="file")
-grid_item_min_h :: proc(it: ^Box, t: Grid_Track, ch: f32, definite: bool) -> f32 {
-    if t.min_kind == .Fixed do return 0
-    if t.min_kind == .MinContent || t.min_kind == .MaxContent do return it.h
-    extra := it.padding[0]+it.padding[2]+bw_y(it)
-    minimum := it.h
-    if it.has_minh { minimum = it.box_sizing == .Border ? max(extra,it.minh) : it.minh+extra }
-    else if it.scroll_container { minimum = extra }
-    if t.de_minmax && (t.kind == .Fixed || (t.kind == .Pct && definite)) {
-        cap := t.kind == .Pct ? t.value*ch : t.value
-        minimum = min(minimum,max(track_min(t,ch),cap))
-    }
-    return minimum
-}
+
 
 // Grid §12.7.1: find an fr size, freezing tracks whose base exceeds their share.
 // widths contains the resolved bases/non-flex sizes. Gaps are already excluded.
@@ -6286,7 +6388,7 @@ measure_min_content_w :: proc(b: ^Box, ignore_specified := false, available_h: f
         content = b.vertical_block_extent
     } else if b.is_inline {
         content = inline_min_width(b)
-    } else if b.is_flex && b.flex_dir == .Row && !b.flex_wrap {
+    } else if b.is_flex && flex_main_horizontal(b) && !b.flex_wrap {
         // linha flex que NÃO quebra: os itens não podem empilhar, então o
         // min-content dela é a SOMA dos min-contents dos itens (+ gaps) — mesma
         // razão pela qual o max-content de uma row soma em vez de maximizar.
@@ -6296,7 +6398,7 @@ measure_min_content_w :: proc(b: ^Box, ignore_specified := false, available_h: f
             content += measure_min_content_w(c, false, child_h) + c.margin[3] + c.margin[1]
             nvis += 1
         }
-        if nvis > 1 do content += (b.gap_pct ? f32(0) : b.gap) * f32(nvis - 1)
+        if nvis > 1 do content += flex_intrinsic_gap_x(b) * f32(nvis - 1)
     } else if b.kind == .Image {
         // `width` em % resolve contra o container: como contribuição intrínseca ela
         // é 0 (a imagem PODE encolher). Sem esta guarda, um logo de 1920px com
@@ -6444,7 +6546,7 @@ measure_intrinsic_w :: proc(b: ^Box, min_content := false, available_h: f32 = -1
         content=b.vertical_block_extent
     } else if b.is_inline {
         content = inline_max_width(b)
-    } else if b.is_flex && b.flex_dir == .Row {
+    } else if b.is_flex && flex_main_horizontal(b) {
         // linha flex: max-content é a SOMA dos itens (+ gaps), não o máximo — senão
         // uma navbar flex aninhada é medida como um item só e encolhe/sobrepõe.
         visible := 0
@@ -6453,7 +6555,7 @@ measure_intrinsic_w :: proc(b: ^Box, min_content := false, available_h: f32 = -1
             content += measure_intrinsic_w(c, false, child_h) + c.margin[3] + c.margin[1]
             visible += 1
         }
-        if visible > 1 do content += (b.gap_pct ? f32(0) : b.gap) * f32(visible - 1)
+        if visible > 1 do content += flex_intrinsic_gap_x(b) * f32(visible - 1)
     } else if b.kind == .Image {
         iw, _ := image_dims(b)
         content = iw
@@ -6684,6 +6786,8 @@ set_flex_static :: proc(b: ^Box, cont_h: f32) {
     row := b.flex_dir == .Row
     jo := just_off(b.justify)
     ao := align_off(b.align_items)
+    if b.flex_reverse && jo != 1 do jo = 2-jo
+    if b.flex_wrap_reverse && ao != 1 do ao = 2-ao
     for child in b.children {
         if child.pos != .Absolute && child.pos != .Fixed do continue
         child.static_flex = true
@@ -7262,12 +7366,12 @@ intrinsic_border_w :: proc(b: ^Box) -> f32 {
         }
         if line > mx do mx = line
         inner = mx
-    } else if b.is_flex && b.flex_dir == .Row {
+    } else if b.is_flex && flex_main_horizontal(b) {
         // linha flex: max-content é a soma dos itens (+ gaps)
         for c in b.children {
             inner += intrinsic_border_w(c) + c.margin[3] + c.margin[1]
         }
-        if len(b.children) > 1 do inner += b.gap * f32(len(b.children) - 1)
+        if len(b.children) > 1 do inner += flex_intrinsic_gap_x(b) * f32(len(b.children) - 1)
     } else if b.kind == .Image {
         iw, _ := image_dims(b)
         inner = iw

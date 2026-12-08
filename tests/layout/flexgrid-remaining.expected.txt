@@ -1,0 +1,24 @@
+<anon# .> block x=0 y=0 w=800 h=460
+  <html# .> block x=0 y=0 w=800 h=460
+    <body# .> block x=0 y=0 w=800 h=460
+      <section# .> block x=0 y=0 w=800 h=200
+        <div#rows .> grid x=0 y=0 w=100 h=200 cols=2 rows=2 gap=0
+          <div# .> block x=0 y=0 w=50 h=200
+            <div# .> inline x=0 y=0 w=50 h=200
+          <div#row-a .> inline x=50 y=0 w=50 h=140
+          <div#row-b .> inline x=50 y=150 w=50 h=50
+      <section# .> block x=0 y=200 w=800 h=60
+        <div#baseline .> flex x=0 y=200 w=800 h=40 dir=Row gap=0
+          <div#ordered .> flex x=0 y=200 w=60 h=40 dir=Row gap=0
+            <div# .> inline x=30 y=200 w=30 h=20
+            <div# .> inline x=0 y=200 w=30 h=40
+          <div#peer .> inline x=60 y=210 w=30 h=30
+      <section# .> block x=0 y=260 w=800 h=100
+        <div# .> flex x=0 y=260 w=120 h=100 dir=Row gap=10
+          <div#vertical-a .> inline x=70 y=260 w=50 h=30
+          <div#vertical-b .> inline x=70 y=300 w=50 h=30
+      <div#subgrid .> grid x=0 y=360 w=100 h=100 cols=2 rows=2 gap=0
+        <div# .> grid x=0 y=360 w=50 h=100 cols=0 rows=2 gap=0
+          <div# .> inline x=0 y=360 w=50 h=100
+        <div#sub-a .> inline x=50 y=360 w=50 h=30
+        <div#sub-b .> inline x=50 y=400 w=50 h=60

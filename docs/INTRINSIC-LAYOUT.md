@@ -127,3 +127,79 @@ Validação final: `test.ps1` passou nos oito pacotes, totalizando 3.910 testes 
 WPT selecionado A/B: Flex 12/12 nos dois executáveis; Grid passou de 28/30 para 29/30, sem erros. `grid-with-orthogonal-child-within-flexbox` passou; a única falha restante é `stretch-grid-item-text-input-overflow`, com os mesmos 880 pixels diferentes nos dois. O WPT completo não foi executado. Logs: `_local/flexgrid-next-tests-release-2.log`, `_local/flexgrid-next-memory-final.log`, `_local/flexgrid-release-*.log` e `_local/flexgrid-release-oracle/report.json`.
 
 O build otimizado foi instalado em `browser.exe`, conferindo SHA-256 contra o executável validado. O anterior foi preservado em `_local/builds/browser-before-flexgrid-install-20261202-121842-602.exe`; a cópia do controle de fonte permanece em `_local/builds/browser-before-flexgrid-20261202.exe`.
+
+## Linhas, subgrid, baselines e eixos Flex — 08/12/2026
+
+As contribuições de spans de linhas agora passam pelas cinco etapas de mínimos
+e máximos intrínsecos, respeitando limites de crescimento. Itens com o mesmo
+span leem as mesmas bases antes de publicar seus aumentos. Um conteúdo de 200px
+atravessando `auto minmax(auto,50px)` com gap de 10px produz linhas de 140px e
+50px, em vez de inflar a primeira linha para 190px.
+
+Subgrids de linhas propagam tamanho, contribuição mínima e presença de tamanho
+preferido/mínimo explícito dos itens originais. Os descendentes entram no mesmo
+resolvedor dos itens diretos, inclusive no cálculo da fração `fr` com altura
+indefinida. A propagação preserva padding nas bordas e diferenças de gutter
+através de subgrids aninhados.
+
+Gaps percentuais e limites percentuais cíclicos são resolvidos numa segunda
+medição contra a altura intrínseca inicial, sem realimentar essa altura com o
+overflow resultante. Por exemplo, um conteúdo de 200px atravessando duas linhas
+auto com gap de 10% produz linhas de 90px e gap de 20px; duas linhas fixas de
+50% preservam 100px cada e transbordam os 200px do container.
+
+Containers Flex/Grid exportam suas baselines conforme a posição dos itens, com
+prioridade para participantes de um grupo de baseline na linha relevante. `order`,
+direção reversa e quebra em linhas deixam de usar simplesmente o primeiro/último
+filho do DOM. Chaves de linha/posição ficam na caixa filha e são atualizadas pelo
+pai, inclusive quando a geometria do filho foi reaproveitada.
+
+Flex mapeia os eixos lógicos para os algoritmos físicos de largura/altura em
+`vertical-rl`, `vertical-lr` e RTL. O mapeamento inclui direções reversas, wrap,
+gaps, alinhamento, largura intrínseca e posição estática dos filhos absolutos.
+Stretch com tamanho próprio usa o início correto do eixo cruzado. O alinhamento
+principal `center/end` padrão conserva o deslocamento em overflow; `safe`
+continua aplicando seu fallback.
+
+Regressões: `layout_flexgrid_accuracy_test.odin`, comparação incremental/completa
+em `geometry_incremental_test.odin`, golden `tests/layout/flexgrid-remaining.html`
+e reftest local com referência de retângulos independentes.
+`tools/check-flexgrid-remaining.py` compara medidas com Edge em páginas locais,
+incluindo matrizes de linhas, subgrids aninhados e eixos Flex. Aceita `--control`
+para comparar as divergências por cena, elemento e eixo com o binário anterior.
+
+Permanecem parciais os containers Grid verticais, baselines em fluxos ortogonais
+complexos, medição intrínseca de Flex com múltiplas linhas/colunas e dependências
+percentuais gerais. O suporte ampliado não representa conformidade integral com
+Flex/Grid nem uma medição de desempenho ou de sites reais.
+
+Validação desta etapa: os oito pacotes passaram, com 3.994 testes (210 CSS,
+1.291 UI, 2.367 JS, 81 HTML, 6 rede, 20 Brotli, 10 WOFF2 e 9 varfont).
+As dez regressões novas passaram com `ODIN_TEST_FAIL_ON_BAD_MEMORY=true`.
+O build otimizado passou nos 33 goldens e nas 113 verificações principais de
+pintura. O reftest novo tem diferença zero; no controle inicial, falha com
+13,85%. Nenhuma referência existente foi alterada.
+
+O oráculo Edge comparou 27.644 medidas em 1.728 cenas: zero divergências no
+novo, 4.771 no controle inicial, sem divergências novas. Logs e relatório:
+`_local/flexgrid-remaining-validated/report.json`,
+`_local/flexgrid-remaining-all-final.log`,
+`_local/flexgrid-remaining-memory-final.log`,
+`_local/flexgrid-remaining-goldens-isolated.log`,
+`_local/flexgrid-remaining-paint.log` e
+`_local/flexgrid-remaining-reftest{,-control}.log`.
+
+A matriz intrínseca anterior também passou: 6.584 medidas de 440 cenas sem
+divergências. WPT selecionado A/B preservou os resultados nomeados e os diffs:
+Flex 12/12; Grid 29/30, com a mesma falha
+`stretch-grid-item-text-input-overflow` (880 pixels). Relatórios:
+`_local/flexgrid-wpt-{flex,grid}-{before,after}.json`.
+O runner foi copiado para `_local` com diretório de saída isolado; a repetição
+dos goldens também usou TEMP isolado depois de detectar disputa pelo dump
+temporário de outra execução. O WPT completo e uma sessão manual de GUI não
+foram executados nesta etapa.
+
+O executável validado foi instalado em `browser.exe`, com SHA-256
+`0621826F349E8E7987407B9B21D73F37F5B5D037EC26232FB95A35CB06B5F9F3`.
+Backup anterior: `_local/builds/browser-before-flexgrid-install-20261208-131923-723.exe`.
+O build de validação permanece em `_local/builds/flexgrid-validated-20261208.exe`.

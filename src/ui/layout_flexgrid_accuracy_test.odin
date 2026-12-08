@@ -332,3 +332,100 @@ fga_column_replaced_css_ratio_overrides_natural_ratio :: proc(t: ^testing.T) {
     r := fga_geometry(`<body style="margin:0"><div style="display:flex;flex-direction:column;width:100px;height:100px"><img id="a" width="100" height="200" style="aspect-ratio:2"><div id="b" style="height:80px;flex:none"></div></div></body>`)
     fga_eq(t,r["a"].h,50); fga_eq(t,r["b"].y,50)
 }
+
+@(test)
+fga_rows_span_grows_from_bases_with_fixed_maximum :: proc(t: ^testing.T) {
+    for height in ([]string{"auto", "160px"}) {
+        for sub in ([]bool{false,true}) {
+            item := `<div style="grid-column:1;grid-row:span 2"><div style="height:200px"></div></div>`
+            if sub do item = strings.concatenate({`<div style="display:grid;grid-template-rows:subgrid;grid-column:1;grid-row:span 2">`,item,`</div>`},context.temp_allocator)
+            r := fga_geometry(strings.concatenate({`<body style="margin:0"><div id="g" style="display:grid;width:100px;height:`,height,`;grid-template-columns:50px 50px;grid-template-rows:auto minmax(auto,50px);row-gap:10px">`,item,`<div id="a" style="grid-column:2;grid-row:1"></div><div id="b" style="grid-column:2;grid-row:2"></div></div></body>`},context.temp_allocator))
+            fga_eq(t,r["g"].h,height == "auto" ? 200 : 160)
+            fga_eq(t,r["a"].h,140); fga_eq(t,r["b"].h,50); fga_eq(t,r["b"].y,150)
+        }
+    }
+}
+
+@(test)
+fga_rows_auto_minimum_caps_only_unspecified_content :: proc(t: ^testing.T) {
+    for specified in ([]bool{false,true}) {
+        for sub in ([]bool{false,true}) {
+            item := strings.concatenate({`<div style="grid-column:1;grid-row:span 2;`,specified ? "height:200px" : "",`"><div style="height:200px"></div></div>`},context.temp_allocator)
+            if sub do item = strings.concatenate({`<div style="display:grid;grid-template-rows:subgrid;grid-column:1;grid-row:span 2">`,item,`</div>`},context.temp_allocator)
+            r := fga_geometry(strings.concatenate({`<body style="margin:0"><div id="g" style="display:grid;width:100px;grid-template-columns:50px 50px;grid-template-rows:minmax(auto,50px) minmax(auto,50px);row-gap:10px">`,item,`<div id="a" style="grid-column:2;grid-row:1"></div><div id="b" style="grid-column:2;grid-row:2"></div></div></body>`},context.temp_allocator))
+            fga_eq(t,r["g"].h,specified ? 200 : 110)
+            fga_eq(t,r["a"].h,specified ? 95 : 50); fga_eq(t,r["b"].h,specified ? 95 : 50)
+        }
+    }
+}
+
+@(test)
+fga_subgrid_rows_feed_indefinite_flex_fraction :: proc(t: ^testing.T) {
+    r := fga_geometry(`<body style="margin:0"><div id="g" style="display:grid;width:100px;grid-template-columns:50px 50px;grid-template-rows:minmax(0,1fr) minmax(0,2fr);row-gap:10px"><div style="display:grid;grid-template-rows:subgrid;grid-column:1;grid-row:span 2"><div style="grid-row:span 2;height:310px"></div></div><div id="a" style="grid-column:2;grid-row:1"></div><div id="b" style="grid-column:2;grid-row:2"></div></div></body>`)
+    fga_eq(t,r["g"].h,310); fga_eq(t,r["a"].h,100); fga_eq(t,r["b"].h,200); fga_eq(t,r["b"].y,110)
+}
+
+@(test)
+fga_container_baselines_follow_placement_order :: proc(t: ^testing.T) {
+    for layout in ([]string{"display:flex", "display:grid;grid-template-columns:30px 30px", "display:flex;flex-direction:row-reverse", "display:flex;flex-direction:column", "display:flex;flex-wrap:wrap;width:30px"}) {
+        for last in ([]bool{false,true}) {
+            r := fga_geometry(strings.concatenate({`<body style="margin:0"><div id="g" style="display:flex;align-items:`,last ? "last baseline" : "baseline",`"><div id="a" style="`,layout,`"><div style="order:2;width:30px;height:20px;flex:none"></div><div style="order:1;width:30px;height:40px;flex:none"></div></div><div id="b" style="width:30px;height:30px"></div></div></body>`},context.temp_allocator))
+            if strings.contains(layout,"flex-direction:column") || strings.contains(layout,"wrap") {
+                fga_eq(t,r["a"].y,0); fga_eq(t,r["b"].y,last ? 30 : 10)
+            } else {
+                reversed := strings.contains(layout,"reverse")
+                fga_eq(t,r["a"].y,last != reversed ? 10 : 0)
+                fga_eq(t,r["b"].y,last != reversed ? 0 : 10)
+            }
+        }
+    }
+}
+
+@(test)
+fga_vertical_flex_maps_main_cross_axes_and_gaps :: proc(t: ^testing.T) {
+    for mode in ([]string{"vertical-rl","vertical-lr"}) {
+        for rtl in ([]bool{false,true}) {
+            r := fga_geometry(strings.concatenate({`<body style="margin:0"><div style="display:flex;width:120px;height:100px;writing-mode:`,mode,`;direction:`,rtl ? "rtl" : "ltr",`;column-gap:10%;row-gap:6px"><div id="a" style="width:50px;height:30px;flex:none"></div><div id="b" style="width:50px;height:30px;flex:none"></div></div></body>`},context.temp_allocator))
+            fga_eq(t,r["a"].x,mode == "vertical-rl" ? 70 : 0)
+            fga_eq(t,r["b"].x,r["a"].x)
+            fga_eq(t,r["a"].y,rtl ? 70 : 0); fga_eq(t,r["b"].y,rtl ? 30 : 40)
+        }
+    }
+}
+
+@(test)
+fga_vertical_flex_column_and_intrinsic_width :: proc(t: ^testing.T) {
+    for flow in ([]string{"row","column"}) {
+        r := fga_geometry(strings.concatenate({`<body style="margin:0"><div id="g" style="display:flex;writing-mode:vertical-rl;flex-direction:`,flow,`;width:max-content;height:100px;column-gap:10px;row-gap:6px"><div id="a" style="width:50px;height:30px;flex:none"></div><div id="b" style="width:50px;height:30px;flex:none"></div></div></body>`},context.temp_allocator))
+        fga_eq(t,r["g"].w,flow == "row" ? 50 : 106)
+        fga_eq(t,r["a"].x,flow == "row" ? 0 : 56)
+        fga_eq(t,r["b"].x,0); fga_eq(t,r["b"].y,flow == "row" ? 40 : 0)
+    }
+}
+
+@(test)
+fga_horizontal_rtl_flex_uses_inline_start :: proc(t: ^testing.T) {
+    r := fga_geometry(`<body style="margin:0"><div style="display:flex;direction:rtl;width:120px;height:100px;column-gap:10px"><div id="a" style="width:50px;height:30px;flex:none"></div><div id="b" style="width:50px;height:30px;flex:none"></div></div></body>`)
+    fga_eq(t,r["a"].x,70); fga_eq(t,r["b"].x,10)
+}
+
+@(test)
+fga_cyclic_row_gap_reresolves_tracks_without_growing_container :: proc(t: ^testing.T) {
+    for tracks in ([]string{"auto auto","50% 50%","minmax(auto,50%) minmax(auto,50%)","minmax(20%,1fr) 1fr","fit-content(30%) auto"}) {
+        r := fga_geometry(strings.concatenate({`<body style="margin:0"><div id="g" style="display:grid;width:100px;grid-template-columns:50px 50px;grid-template-rows:`,tracks,`;row-gap:10%"><div style="grid-row:span 2"><div style="height:200px"></div></div><div id="a" style="grid-column:2;grid-row:1"></div><div id="b" style="grid-column:2;grid-row:2"></div></div></body>`},context.temp_allocator))
+        fga_eq(t,r["g"].h,200)
+        size: f32 = tracks == "50% 50%" ? 100 : 90
+        fga_eq(t,r["a"].h,size); fga_eq(t,r["b"].h,size); fga_eq(t,r["b"].y,size+20)
+    }
+}
+
+@(test)
+fga_flex_overflow_justify_preserves_default_and_safe :: proc(t: ^testing.T) {
+    for column in ([]bool{false,true}) {
+        for safe in ([]bool{false,true}) {
+            r := fga_geometry(strings.concatenate({`<body style="margin:0"><div style="display:flex;flex-direction:`,column ? "column" : "row",`;width:120px;height:120px;gap:10px;justify-content:`,safe ? "safe center" : "center",`"><div id="a" style="width:80px;height:80px;flex:none"></div><div id="b" style="width:80px;height:80px;flex:none"></div></div></body>`},context.temp_allocator))
+            if column { fga_eq(t,r["a"].y,safe ? 0 : -25); fga_eq(t,r["b"].y,safe ? 90 : 65) }
+            else { fga_eq(t,r["a"].x,safe ? 0 : -25); fga_eq(t,r["b"].x,safe ? 90 : 65) }
+        }
+    }
+}

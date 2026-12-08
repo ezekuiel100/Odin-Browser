@@ -3,6 +3,7 @@
 ## Implementação
 
 - `writing-mode:horizontal-tb/vertical-rl/vertical-lr` é herdado. Texto inline forma colunas verticais, com progressão dos blocos à direita ou à esquerda, dimensões físicas e redimensionamento. Blocos filhos também são posicionados no eixo de bloco vertical.
+- Flex mapeia row/column, direções reversas, wrap, alinhamento e gaps para os eixos físicos, incluindo RTL. A ampliação e seus limites estão em [INTRINSIC-LAYOUT.md](INTRINSIC-LAYOUT.md#linhas-subgrid-baselines-e-eixos-flex--08122026).
 - `text-orientation:mixed/upright/sideways` controla os glifos. Mixed consulta a propriedade Unicode Vertical_Orientation pelo ICU, separa clusters upright dos trechos sideways e gira os trechos latinos 90 graus no sentido horário. Inclui orientação por span.
 - Propriedades lógicas de tamanho, margem, padding, insets, bordas, raios e overflow mapeiam os eixos e a direção. Os modos também participam da validação, CSS.supports e CSSOM.
 - O ICU do Windows resolve níveis bidi sobre o texto lógico antes da quebra. Cada linha posiciona itens e separadores na ordem visual, mantendo DOM, strings e alvos de eventos na ordem lógica.
@@ -22,7 +23,7 @@
 
 Este suporte não representa conformidade completa com CSS Writing Modes ou UAX #9 em todos os contextos. A ordem visual é aplicada a itens do modelo inline atual; mudanças de nível dentro de um único item, neutralização final de linha, caret/seleção visual, shaping que cruza fronteiras de estilos e casos de quebra intra-palavra complexa ainda precisam de trabalho.
 
-A classificação vertical segue Unicode, mas não seleciona todas as substituições OpenType vert/vrt2 de pontuação. `text-combine-upright`, ruby, ênfase e tipografia vertical avançada não foram acrescentados. Layout vertical em flex/grid/tabelas, floats, fragmentação e contextos ortogonais complexos ainda usa partes da infraestrutura física existente. As unidades vi/vb continuam relativas aos eixos horizontais do viewport.
+A classificação vertical segue Unicode, mas não seleciona todas as substituições OpenType vert/vrt2 de pontuação. `text-combine-upright`, ruby, ênfase e tipografia vertical avançada não foram acrescentados. Layout vertical em grid/tabelas, floats, fragmentação, medição intrínseca de Flex com múltiplas linhas/colunas e contextos ortogonais complexos ainda usa partes da infraestrutura física existente. As unidades vi/vb continuam relativas aos eixos horizontais do viewport.
 
 O backend nativo é Windows (Uniscribe/GDI e ICU do sistema). Não acrescenta controle de features OpenType, eixos de fontes variáveis ou aplicação completa de letter-spacing aos clusters shaped. A seleção GDI por família pode diferir da seleção do atlas, especialmente para variantes de peso/estilo e webfonts com famílias duplicadas. Se análise, fonte ou limites de cache falharem, o texto volta ao atlas; o resultado pode perder shaping ou fallback.
 

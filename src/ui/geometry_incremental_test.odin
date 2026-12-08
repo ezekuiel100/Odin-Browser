@@ -27,6 +27,20 @@ geometry_incremental_intrinsic_flexgrid_constraints :: proc(t: ^testing.T) {
     }
 }
 
+@(test)
+geometry_incremental_flex_axes_rows_and_exported_baselines :: proc(t: ^testing.T) {
+    doc := html.parse(`<body style="margin:0"><main id="scope"><div style="display:flex;align-items:baseline"><div id="flex" style="display:flex"><div id="ordered" style="width:30px;height:20px"></div><div style="width:30px;height:40px"></div></div><div style="width:20px;height:30px"></div></div><div id="axis" style="display:flex;width:120px;height:100px;column-gap:10px;row-gap:6px"><div style="width:50px;height:30px;flex:none"></div><div style="width:50px;height:30px;flex:none"></div></div><div style="display:grid;width:100px;grid-template-columns:50px 50px;grid-template-rows:auto minmax(auto,50px);row-gap:10px"><div style="display:grid;grid-row:span 2;grid-template-rows:subgrid"><div id="payload" style="grid-row:span 2;height:200px"></div></div><div></div><div></div></div></main><footer style="height:10px"></footer></body>`)
+    defer dom.free_tree(doc)
+    tab := Tab{dom=doc,css_text=`#scope.on #ordered{order:2}#scope.on #axis{writing-mode:vertical-rl;direction:rtl}#scope.on #payload{height:100px}`}
+    defer { free_layout(tab.layout); free_styles(tab.styles); tab_drop_rules(&tab); js_style_source_clear() }
+    restyle_tab(&tab,400,300); ensure_tab_geometry(tab.layout,400,300)
+    for cls in ([]string{"on","","on",""}) {
+        gi_attr(gi_node(doc,"scope"),"class",cls)
+        restyle_tab(&tab,400,300); ensure_tab_geometry(tab.layout,400,300)
+        gi_full(t,&tab)
+    }
+}
+
 @(private="file")
 gi_compare :: proc(t: ^testing.T, a, b: ^Box) {
     if !testing.expect(t,(a == nil) == (b == nil)) || a == nil do return
