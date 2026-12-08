@@ -30,6 +30,7 @@ interaction_matches :: proc(c: css.Compound, n: ^dom.Node, state: Selector_Inter
     requirements := c.states
     if c.state != .None do requirements += {c.state}
     if requirements == {} do return true
+    selector_read(n, {.Interaction})
     hover, focus, active := state.hover, state.focus, state.active
     visible := state.focus_visible
     #partial switch state.state {

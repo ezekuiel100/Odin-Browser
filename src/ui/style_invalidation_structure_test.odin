@@ -11,6 +11,226 @@ import dom "../dom"
 import css "../css"
 import html "../html"
 
+expect_dependency_full :: proc(t: ^testing.T, tab: ^Tab, loc := #caller_location) {
+    saved := g_selector_interaction
+    g_selector_interaction = tab.interaction
+    defer g_selector_interaction = saved
+    expect_matches_full(t, tab, loc=loc)
+    expect_relational_geometry_full(t, tab)
+}
+
+@(test)
+selector_dependencies_worker_live_mode_bootstrap :: proc(t: ^testing.T) {
+    doc := html.parse(`<html><body><button id="a">label</button><aside>keep</aside></body></html>`)
+    defer dom.free_tree(doc)
+    saved := g_selector_interaction
+    g_selector_interaction = {}
+    defer g_selector_interaction = saved
+    // A worker can supply styles without any author interaction selectors.
+    tab := Tab{dom=doc,css_text=`button{width:25px}`,style_vw=400,style_vh=300,zoom_applied=g_zoom,style_dark=g_prefers_dark}
+    tab.rules,tab.kf = css.parse(tab.css_text)
+    tab.rules_ready = true
+    tab.styles,tab.page_bg = compute_styles(doc,&tab.rules,400,300,tab.kf[:])
+    tab.layout = build_layout(doc,tab.styles,"")
+    defer { free_layout(tab.layout); free_styles(tab.styles); tab_drop_rules(&tab); js_style_source_clear() }
+    testing.expect(t,tab.styles[el(doc,"a")].hover.active)
+    restyle_tab(&tab,400,300)
+    testing.expect_value(t,tab.restyle_nodes,len(tab.styles))
+    testing.expect(t,!tab.styles[el(doc,"a")].hover.active)
+    expect_dependency_full(t,&tab)
+    tab.interaction.hover = el(doc,"a")
+    restyle_tab(&tab,400,300)
+    testing.expect_value(t,tab.restyle_nodes,0)
+}
+
+@(test)
+selector_dependencies_text_and_directionality_reads :: proc(t: ^testing.T) {
+    doc := html.parse(`<html><body><article id="card"><div dir="auto" id="auto"><b id="text">abc</b><i></i></div><em id="empty"> </em></article><aside><b>keep</b></aside></body></html>`)
+    defer dom.free_tree(doc)
+    tab := Tab{dom=doc,css_text=`article:has(i:dir(rtl)){width:31px}article:has(em:empty){height:27px}`}
+    defer { free_layout(tab.layout); free_styles(tab.styles); tab_drop_rules(&tab); js_style_source_clear() }
+    restyle_tab(&tab,400,300)
+    for value in ([]string{"אבג","abc","אבג"}) {
+        set_text(el(doc,"text").children[0],value)
+        set_text(el(doc,"empty").children[0],value=="abc" ? " " : "filled")
+        restyle_tab(&tab,400,300)
+        testing.expect_value(t,tab.styles[el(doc,"card")].has_width,value!="abc")
+        testing.expect_value(t,tab.styles[el(doc,"card")].has_height,value=="abc")
+        expect_dependency_full(t,&tab)
+    }
+}
+
+@(test)
+selector_dependencies_shadow_scope_moves :: proc(t: ^testing.T) {
+    doc := html.parse(`<html><body><x-card id="host"></x-card><aside><b>keep</b></aside></body></html>`)
+    defer dom.free_tree(doc)
+    host := el(doc,"host")
+    shadow,card,flag := new_el("#shadow",""),new_el("article","card"),new_el("i","flag")
+    sa(card,"class","card"); sa(flag,"class","on")
+    dom.append_child(host,shadow); dom.append_child(shadow,card); dom.append_child(card,flag)
+    stamp_shadow_scopes(doc)
+    sheet := strings.builder_make(context.temp_allocator)
+    strings.write_string(&sheet,`.card:has(.on){width:11px}[data-shadow-scope="`)
+    strings.write_string(&sheet,host.attrs["data-shadow-scope"])
+    strings.write_string(&sheet,`"] .card:has(.on){width:73px}`)
+    tab := Tab{dom=doc,css_text=strings.to_string(sheet)}
+    defer { free_layout(tab.layout); free_styles(tab.styles); tab_drop_rules(&tab); js_style_source_clear() }
+    restyle_tab(&tab,400,300)
+    testing.expect_value(t,tab.styles[card].width,f32(73))
+    for parent in ([]^dom.Node{host.parent,shadow,host.parent}) {
+        remove_kid(card.parent,card)
+        dom.append_child(parent,card)
+        restyle_tab(&tab,400,300)
+        testing.expect_value(t,tab.styles[card].width,parent==shadow ? f32(73) : f32(11))
+        expect_dependency_full(t,&tab)
+    }
+}
+
+@(test)
+selector_dependencies_limit_rechecks_and_keep_clean_resources :: proc(t: ^testing.T) {
+    doc := html.parse(`<html><body><article class="card" id="card"><i id="flag"></i><span id="label">text</span></article><aside id="far"></aside></body></html>`)
+    defer dom.free_tree(doc)
+    for _ in 0..<200 {
+        card := new_el("article", "")
+        sa(card,"class","card")
+        dom.append_child(card,new_el("i",""))
+        dom.append_child(el(doc,"far"),card)
+    }
+    tab := Tab{dom=doc,css_text=`.card{--tone:red}.card:has(>.on){--tone:blue;width:80px}.card:not(:has(>.on)){opacity:.75}.card span{color:var(--tone)}aside::before{content:'keep'}`}
+    defer { free_layout(tab.layout); free_styles(tab.styles); tab_drop_rules(&tab); js_style_source_clear() }
+    restyle_tab(&tab,400,300)
+    stable := tab.styles[el(doc,"far")].before
+    for cls in ([]string{"on","","on",""}) {
+        sa(el(doc,"flag"),"class",cls)
+        restyle_tab(&tab,400,300)
+        testing.expect(t,tab.restyle_selector_checks <= 6,"only the edited subject and its reading card need matching")
+        testing.expect(t,tab.restyle_nodes < 12)
+        testing.expect_value(t,tab.styles[el(doc,"far")].before,stable)
+        testing.expect_value(t,tab.styles[el(doc,"label")].color,cls=="on" ? u32(0x0000ff) : u32(0xff0000))
+        expect_dependency_full(t,&tab)
+    }
+    restyle_tab(&tab,400,300)
+    testing.expect_value(t,tab.restyle_selector_checks,0)
+    testing.expect_value(t,tab.restyle_nodes,0)
+}
+
+@(test)
+selector_dependencies_interaction_functional_sibling_and_pseudo :: proc(t: ^testing.T) {
+    doc := html.parse(`<html><body><main id="scope"><button id="a"></button><button id="b"></button><span id="label">text</span></main><aside id="far"><i>keep</i></aside></body></html>`)
+    defer dom.free_tree(doc)
+    tab := Tab{dom=doc,css_text=`main{--tone:red}main:focus-within{--tone:blue}span{color:var(--tone)}button{width:10px}button:focus{width:40px}button:hover:active{height:25px}button:not(:focus-visible)::before{content:'pointer'}main:has(>:focus-visible){opacity:.5}:is(button:hover,button:focus)+button{background:blue}button:nth-child(1 of :is(:hover,:focus)){margin-left:3px}aside::before{content:'keep'}`}
+    defer { free_layout(tab.layout); free_styles(tab.styles); tab_drop_rules(&tab); js_style_source_clear() }
+    restyle_tab(&tab,400,300)
+    a,b := el(doc,"a"),el(doc,"b")
+    stable := tab.styles[el(doc,"far")].before
+    states := []Selector_Interaction{
+        {live=true,hover=a}, {live=true,hover=a,active=a,focus=a},
+        {live=true,hover=b,focus=a,focus_visible=true},
+        {live=true,focus=b,focus_visible=true}, {live=true,focus=b}, {live=true},
+    }
+    for state in states {
+        tab.interaction = state
+        restyle_tab(&tab,400,300)
+        testing.expect(t,tab.restyle_nodes < len(tab.styles))
+        testing.expect_value(t,tab.styles[el(doc,"far")].before,stable)
+        testing.expect_value(t,tab.styles[a].width,state.focus==a ? f32(40) : f32(10))
+        expect_dependency_full(t,&tab)
+    }
+    restyle_tab(&tab,400,300)
+    testing.expect_value(t,tab.restyle_selector_checks,0)
+}
+
+@(test)
+selector_dependencies_short_circuit_refresh_and_removed_witness :: proc(t: ^testing.T) {
+    doc := html.parse(`<html><body><article id="card"><i id="first" class="on"></i><i id="second"></i></article><aside><b>keep</b></aside></body></html>`)
+    defer dom.free_tree(doc)
+    tab := Tab{dom=doc,css_text=`article:has(.on){width:71px}article:not(:has(.on)){width:19px}`}
+    defer { free_layout(tab.layout); free_styles(tab.styles); tab_drop_rules(&tab); js_style_source_clear() }
+    restyle_tab(&tab,400,300)
+    // The second candidate was not read while the first one satisfied :has.
+    sa(el(doc,"second"),"class","on")
+    restyle_tab(&tab,400,300)
+    testing.expect(t,tab.restyle_selector_checks <= 2)
+    expect_dependency_full(t,&tab)
+    first := el(doc,"first")
+    remove_kid(first.parent,first)
+    dom.free_tree(first)
+    restyle_tab(&tab,400,300)
+    testing.expect_value(t,tab.styles[el(doc,"card")].width,f32(71))
+    expect_dependency_full(t,&tab)
+    sa(el(doc,"second"),"class","")
+    restyle_tab(&tab,400,300)
+    testing.expect_value(t,tab.styles[el(doc,"card")].width,f32(19))
+    expect_dependency_full(t,&tab)
+}
+
+@(test)
+selector_dependencies_focused_subtree_moves_and_detaches :: proc(t: ^testing.T) {
+    doc := html.parse(`<html><body><article id="left"><button id="focus"></button></article><article id="right"><i></i></article><aside><b>keep</b></aside></body></html>`)
+    defer dom.free_tree(doc)
+    tab := Tab{dom=doc,css_text=`article:focus-within{opacity:.5}article:has(:hover:focus){width:60px}button:focus{height:20px}`}
+    defer { free_layout(tab.layout); free_styles(tab.styles); tab_drop_rules(&tab); js_style_source_clear() }
+    restyle_tab(&tab,400,300)
+    focus,left,right := el(doc,"focus"),el(doc,"left"),el(doc,"right")
+    tab.interaction.focus,tab.interaction.hover = focus,focus
+    restyle_tab(&tab,400,300)
+    expect_dependency_full(t,&tab)
+    remove_kid(left,focus)
+    dom.append_child(right,focus)
+    restyle_tab(&tab,400,300)
+    testing.expect_value(t,tab.styles[left].opacity,f32(1))
+    testing.expect_value(t,tab.styles[right].opacity,f32(.5))
+    expect_dependency_full(t,&tab)
+    remove_kid(right,focus)
+    dom.free_tree(focus)
+    restyle_tab(&tab,400,300)
+    testing.expect_value(t,tab.interaction.focus,cast(^dom.Node)nil)
+    testing.expect_value(t,tab.styles[right].opacity,f32(1))
+    expect_dependency_full(t,&tab)
+}
+
+@(test)
+selector_dependencies_memory_budget_fallback_and_rule_reset :: proc(t: ^testing.T) {
+    doc := html.parse(`<html><body><article id="card"><i id="flag"></i></article><aside><b>keep</b></aside></body></html>`)
+    defer dom.free_tree(doc)
+    tab := Tab{dom=doc,css_text=`article:has(.on){width:70px}article:has(:hover){height:30px}`}
+    defer { free_layout(tab.layout); free_styles(tab.styles); tab_drop_rules(&tab); js_style_source_clear() }
+    restyle_tab(&tab,400,300)
+    // Exercise the same overflow path with a deliberately tiny graph budget.
+    tab.relational_ready = false
+    selector_dependencies_update(&tab,1)
+    tab.relational_ready = true
+    testing.expect(t,tab.selector_dependencies.fallback)
+    testing.expect_value(t,tab.selector_dependencies.edges,0)
+    for cls in ([]string{"on",""}) {
+        sa(el(doc,"flag"),"class",cls)
+        tab.interaction.hover = cls=="on" ? el(doc,"flag") : nil
+        restyle_tab(&tab,400,300)
+        expect_dependency_full(t,&tab)
+    }
+    tab_drop_rules(&tab)
+    testing.expect(t,!tab.selector_dependencies.fallback && tab.selector_dependencies.reads==nil)
+    tab.css_text = `button:focus{width:80px}`
+    restyle_tab(&tab,400,300)
+    testing.expect(t,!tab.selector_dependencies.fallback)
+}
+
+@(test)
+selector_dependencies_ignore_unreferenced_interaction :: proc(t: ^testing.T) {
+    doc := html.parse(`<html><body><button id="a"></button><button id="b"></button></body></html>`)
+    defer dom.free_tree(doc)
+    tab := Tab{dom=doc,css_text=`button{width:20px}`}
+    defer { free_layout(tab.layout); free_styles(tab.styles); tab_drop_rules(&tab); js_style_source_clear() }
+    restyle_tab(&tab,400,300)
+    layout := tab.layout
+    tab.interaction.hover,tab.interaction.focus = el(doc,"a"),el(doc,"b")
+    restyle_tab(&tab,400,300)
+    testing.expect_value(t,tab.restyle_nodes,0)
+    testing.expect_value(t,tab.restyle_selector_checks,0)
+    testing.expect_value(t,tab.layout,layout)
+    expect_dependency_full(t,&tab)
+}
+
 @(private="file")
 expect_matches_full :: proc(t: ^testing.T, tab: ^Tab, vw: f32 = 400, vh: f32 = 300, loc := #caller_location) {
     ref, _ := compute_styles(tab.dom, &tab.rules, vw, vh, tab.kf[:])

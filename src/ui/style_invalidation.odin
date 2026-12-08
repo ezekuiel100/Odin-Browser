@@ -34,7 +34,7 @@ Restyle_Reason :: enum u8 {
 //            subtrees) → recompute the parent's subtree.
 //   Nth_Of   `:nth-child(… of S)`: position counts siblings MATCHING S → same.
 //   Empty    `:empty`: a child-list/text change flips the PARENT's match.
-//   Has      `:has()`: compare selector membership across the live document.
+//   Has      `:has()`: indexed matcher reads identify affected subjects.
 //   Counter  counters/quotes run in document order → full.
 // Plain `:nth-child`/`:first-child` depend only on the child list, which is
 // already covered by recomputing the subtree of the node whose children changed.
@@ -103,24 +103,15 @@ collect_relational_selectors :: proc(rules: []css.Rule) -> (out: [dynamic]css.Se
     for r in rules do for s in r.selectors {
         deps: Sheet_Deps
         selector_deps(s, &deps)
-        if .Has in deps do append(&out, s) // borrowed from retained rules
+        if .Has in deps || selector_has_interaction(s) do append(&out, s) // borrowed from retained rules
     }
     return
 }
 
-plan_relational_invalidation :: proc(root: ^dom.Node, old, fresh: map[Relational_Match]bool, p: ^Style_Plan) {
-    changed := make(map[^dom.Node]bool, context.temp_allocator)
-    for key in fresh {
-        if key not_in old do changed[dir_auto_root(key.node)] = true
-    }
-    for key in old {
-        // Removed nodes are only keys. Never dereference a freed DOM node.
-        if key not_in fresh && key.node in p.live^ do changed[dir_auto_root(key.node)] = true
-    }
-    // Select topmost changed subjects so nested matches do not repeatedly
-    // mark the same descendant subtree.
+// Select topmost changed live subjects; removed identities are never followed.
+plan_selector_subjects :: proc(root: ^dom.Node, changed: map[^dom.Node]bool, p: ^Style_Plan) {
     walk :: proc(n: ^dom.Node, changed: map[^dom.Node]bool, p: ^Style_Plan) {
-        if changed[n] { plan_mark(n, p); return }
+        if changed[n] { plan_mark(dir_auto_root(n), p); return }
         for child in n.children do walk(child, changed, p)
     }
     if len(changed) > 0 do walk(root, changed, p)

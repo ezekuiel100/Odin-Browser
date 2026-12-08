@@ -1486,7 +1486,7 @@ collect_css_walk :: proc(n: ^dompkg.Node, sb: ^strings.Builder) {
 // É o gancho que os seletores reescritos por shadow_scope_css usam para casar. O id é
 // o endereço do nó "#shadow" — estável dentro de uma passada de estilo, que é o
 // tempo de vida que importa (o CSS é recoletado a cada restyle).
-@(private="file")
+@(private)
 stamp_shadow_scopes :: proc(n: ^dompkg.Node) {
     if n == nil do return
     for c in n.children {
@@ -1508,7 +1508,8 @@ stamp_shadow_scopes :: proc(n: ^dompkg.Node) {
 @(private)
 shadow_host_of :: proc(n: ^dompkg.Node) -> (^dompkg.Node, uintptr) {
     for a := n.parent; a != nil; a = a.parent {
-        if a.tag == "#shadow" do return a.parent, uintptr(rawptr(a))
+        selector_read(a)
+        if a.tag == "#shadow" { selector_read(a.parent); return a.parent, uintptr(rawptr(a)) }
     }
     return nil, 0
 }
@@ -2654,10 +2655,10 @@ Pass_Set :: bit_set[Pass_Bit; u16]
 
 // Functional interaction constraints also require a hover cascade, including
 // negations that stop matching when the subject is hovered.
-@(private="file")
+@(private)
 selector_has_interaction :: proc(sel: csspkg.Selector) -> bool {
     for p in sel.parts {
-        if p.state != .None do return true
+        if p.state != .None || p.states != {} do return true
         for q in p.nots do if selector_has_interaction(q) do return true
         for q in p.ors do if selector_has_interaction(q) do return true
         for h in p.has do if selector_has_interaction(h.sel) do return true
@@ -7311,19 +7312,25 @@ parse_font_family :: proc(value: string) -> (Font_Family, u8, bool) {
 // Snapshot relational selectors before planning style invalidation. Stamping
 // first makes implicit shadow-scope attribute changes visible to the planner;
 // compute_styles repeats the idempotent stamp without changing the snapshot.
-relational_matches :: proc(root: ^dompkg.Node, selectors: []csspkg.Selector) -> map[Relational_Match]bool {
+relational_matches :: proc(root: ^dompkg.Node, selectors: []csspkg.Selector, interaction: Selector_Interaction = {}, checks: ^int = nil) -> map[Relational_Match]bool {
     stamp_shadow_scopes(root)
     out := make(map[Relational_Match]bool)
-    walk :: proc(n: ^dompkg.Node, selectors: []csspkg.Selector, out: ^map[Relational_Match]bool) {
+    walk :: proc(n: ^dompkg.Node, selectors: []csspkg.Selector, out: ^map[Relational_Match]bool, interaction: Selector_Interaction, checks: ^int) {
         if n.kind == .Element {
             for sel, i in selectors {
-                if selector_style_scope_matches(sel, n) && selector_matches_node(sel, n) do out[Relational_Match{n, i}] = true
+                if checks != nil do checks^ += 1
+                if selector_observed_match(sel, n, interaction) do out[Relational_Match{n, i}] = true
             }
         }
-        for child in n.children do walk(child, selectors, out)
+        for child in n.children do walk(child, selectors, out, interaction, checks)
     }
-    walk(root, selectors, &out)
+    walk(root, selectors, &out, interaction, checks)
     return out
+}
+
+selector_observed_match :: proc(sel: csspkg.Selector, n: ^dompkg.Node, interaction: Selector_Interaction) -> bool {
+    selector_read(n)
+    return selector_matches_node(sel, n, nil, interaction) && selector_style_scope_matches(sel, n)
 }
 
 Selector_Interaction :: struct {
@@ -7339,6 +7346,7 @@ Selector_Interaction :: struct {
 // Slot assignments preserve light-tree ownership. Only :host can select the host.
 selector_style_scope_matches :: proc(sel: csspkg.Selector, n: ^dompkg.Node) -> bool {
     if len(sel.parts) == 0 do return false
+    selector_read(n)
     host, _ := shadow_host_of(n)
     for a in sel.parts[0].attrs {
         if a.name != "data-shadow-scope" do continue
@@ -7372,6 +7380,7 @@ selector_matches_node :: proc(sel: csspkg.Selector, n: ^dompkg.Node, scope0: ^do
 @(private="file")
 match_left :: proc(sel: csspkg.Selector, pi: int, right: ^dompkg.Node, scope: ^dompkg.Node = nil, interaction: Selector_Interaction = {}) -> bool {
     if pi < 0 do return true
+    selector_read(right)
     switch sel.combs[pi] {
     case .Child:
         p := right.parent
@@ -7406,6 +7415,7 @@ match_left :: proc(sel: csspkg.Selector, pi: int, right: ^dompkg.Node, scope: ^d
 @(private="file")
 prev_elem_sibling :: proc(n: ^dompkg.Node) -> ^dompkg.Node {
     p := n.parent
+    selector_read(n); selector_read(p)
     if p == nil do return nil
     idx := -1
     for c, i in p.children {
@@ -7428,6 +7438,7 @@ Directionality :: enum u8 { Ltr, Rtl }
 node_directionality :: proc(n: ^dompkg.Node) -> Directionality {
     cur := n
     for cur != nil {
+        selector_read(cur)
         if cur.kind == .Element {
             if d, ok := cur.attrs["dir"]; ok {
                 if      strings.equal_fold(d, "ltr")  do return .Ltr
@@ -7451,6 +7462,7 @@ dir_from_text :: proc(n: ^dompkg.Node) -> Directionality {
 
 @(private="file")
 first_strong_dir :: proc(n: ^dompkg.Node) -> (Directionality, bool) {
+    selector_read(n)
     if n.kind == .Text {
         for r in n.text {
             // faixas RTL fortes: hebraico (0590–05FF) e árabe (0600–07BF, 08A0–08FF,
@@ -7483,6 +7495,7 @@ is_ltr_rune :: proc(r: rune) -> bool {
 
 @(private="file")
 compound_matches_node :: proc(c: csspkg.Compound, n: ^dompkg.Node, scope: ^dompkg.Node = nil, interaction: Selector_Interaction = {}) -> bool {
+    selector_read(n)
     if n == nil || n.kind != .Element do return false
     // ── Caminho QUENTE do motor inteiro ──────────────────────────────────────
     // Esta proc roda uma vez por COMPOSTO, por regra candidata, por nó, por
@@ -7507,6 +7520,7 @@ compound_matches_node :: proc(c: csspkg.Compound, n: ^dompkg.Node, scope: ^dompk
         if scope != nil { if n != scope do return false
         } else {
             for a := n.parent; a != nil; a = a.parent {
+                selector_read(a)
                 if a.kind == .Element do return false
             }
         }
@@ -7559,6 +7573,7 @@ compound_matches_node :: proc(c: csspkg.Compound, n: ^dompkg.Node, scope: ^dompk
 @(private="file")
 next_elem_sibling :: proc(n: ^dompkg.Node) -> ^dompkg.Node {
     p := n.parent
+    selector_read(n); selector_read(p)
     if p == nil do return nil
     idx := -1
     for c, i in p.children {
@@ -7581,6 +7596,7 @@ has_matches :: proc(anchor: ^dompkg.Node, lead: csspkg.Combinator, sel: csspkg.S
 
 @(private="file")
 has_reach :: proc(from: ^dompkg.Node, comb: csspkg.Combinator, sel: csspkg.Selector, idx: int, scope: ^dompkg.Node, interaction: Selector_Interaction = {}) -> bool {
+    selector_read(from)
     switch comb {
     case .Child:
         for c in from.children do if c.kind == .Element && !is_pseudo_node(c) && has_try(c, sel, idx, scope, interaction) do return true
@@ -7615,10 +7631,12 @@ has_try :: proc(cand: ^dompkg.Node, sel: csspkg.Selector, idx: int, scope: ^domp
 @(private="file")
 structural_matches :: proc(c: csspkg.Nth_Constraint, n: ^dompkg.Node, scope: ^dompkg.Node, interaction: Selector_Interaction = {}) -> bool {
     p := n.parent
+    selector_read(n); selector_read(p)
     if p == nil do return false
     of_type := c.kind == .Of_Type || c.kind == .Last_Of_Type || c.kind == .Only_Of_Type
     idx, total := 0, 0
     for ch in p.children {
+        selector_read(ch)
         if ch.kind != .Element || is_pseudo_node(ch) do continue
         if of_type && ch.tag != n.tag do continue
         if len(c.filter)>0 {
@@ -7644,7 +7662,9 @@ structural_matches :: proc(c: csspkg.Nth_Constraint, n: ^dompkg.Node, scope: ^do
 // casava TODO elemento; `p:empty{display:none}` escondia todo <p>.
 @(private="file")
 node_is_empty :: proc(n: ^dompkg.Node) -> bool {
+    selector_read(n)
     for ch in n.children {
+        selector_read(ch)
         #partial switch ch.kind {
         case .Element: return false
         case .Text:

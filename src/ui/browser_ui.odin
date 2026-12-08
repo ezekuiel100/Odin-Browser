@@ -83,6 +83,8 @@ Tab :: struct {
     relational_selectors: [dynamic]csspkg.Selector, // borrowed selector payloads
     relational_matches: map[Relational_Match]bool,
     relational_ready: bool,
+    selector_dependencies: Selector_Dependencies,
+    restyle_selector_checks: int, // actual indexed selector evaluations
     container_inputs_ready: bool,
     container_inputs_fp: u64,
     cssom_revision: u64,
@@ -246,6 +248,7 @@ zoom_step :: proc(dir: int) {
 // Chamar SEMPRE que o css_text for trocado ou a aba for destruída — as rules
 // são donas das próprias strings desde a correção de posse.
 tab_drop_rules :: proc(tab: ^Tab) {
+    selector_dependencies_free(&tab.selector_dependencies)
     delete(tab.relational_matches)
     delete(tab.relational_selectors)
     tab.relational_matches = nil
@@ -262,7 +265,7 @@ tab_drop_rules :: proc(tab: ^Tab) {
 }
 
 // Recompute invalidated style branches; preserve boxes for supported paint-only
-// changes. Zoom, viewport, stylesheet and structural changes use the full path.
+// changes. Zoom, viewport and stylesheet changes retain the full path.
 // Parsed rules own their strings and survive the frame's temporary allocator.
 restyle_tab :: proc(tab: ^Tab, vw, vh: f32) {
     if tab.dom == nil { tab.zoom_applied = g_zoom; return }
@@ -302,17 +305,21 @@ restyle_tab :: proc(tab: ^Tab, vw, vh: f32) {
     } else if tab.zoom_applied != g_zoom || tab.style_vw != vw || tab.style_vh != vh || tab.style_dark != g_prefers_dark {
         reason = .Full_Env
     }
-    if tab.interaction != tab.style_interaction do reason = .Full_Env
+
+    // A worker's legacy hover overrides must be replaced once when entering
+    // live interaction mode. Ordinary state changes use the dependency index.
+    if reason == .Incremental && tab.interaction.live != tab.style_interaction.live do reason = .Full_Env
     // Stable container measurements allow ordinary DOM invalidation. A new
     // measurement can change styles outside the mutated branch, so retain
     // the full fallback when layout inputs actually differ.
     if reason == .Incremental && tab.sheet_has_cq {
         if !tab.container_inputs_ready || tab.container_inputs_fp != container_inputs_fingerprint(previous) do reason = .Full_CQ
     }
-    fresh_relational: map[Relational_Match]bool
-    if .Has in tab.sheet_deps {
-        fresh_relational = relational_matches(tab.dom, tab.relational_selectors[:])
-        if reason == .Incremental && !tab.relational_ready do reason = .Full_Cross_Sel
+    if reason == .Incremental && len(tab.relational_selectors) > 0 && !tab.relational_ready do reason = .Full_Cross_Sel
+    changed_subjects := selector_dependencies_update(tab)
+    when UIPROF {
+        g_uiprof.restyle_selector_checks += tab.restyle_selector_checks
+        if tab.selector_dependencies.fallback do g_uiprof.restyle_selector_fallbacks += 1
     }
     live := make(map[^dompkg.Node]bool, len(previous), context.temp_allocator)
     plan := Style_Plan{old = previous, dirty = &dirty, live = &live}
@@ -322,11 +329,9 @@ restyle_tab :: proc(tab: ^Tab, vw, vh: f32) {
         plan.deps = tab.sheet_deps - {.Has}
         reason = plan_style_invalidation(tab.dom, &plan)
         if reason == .Incremental && tab.relational_ready {
-            plan_relational_invalidation(tab.dom, tab.relational_matches, fresh_relational, &plan)
+            plan_selector_subjects(tab.dom, changed_subjects, &plan)
         }
     }
-    delete(tab.relational_matches)
-    tab.relational_matches = fresh_relational
     tab.relational_ready = true
     if reason == .Incremental && len(dirty) == 0 do reason = .Noop
     incremental := reason == .Incremental || reason == .Noop
@@ -2756,6 +2761,7 @@ fetch_job_apply :: proc(s: ^State, job: ^Fetch_Job, preview := false) -> bool {
             tab.style_vw = job.viewport_w
             tab.style_vh = job.viewport_h
             tab.style_dark = job.style_dark
+            tab.style_interaction = {} // worker styles use the non-live cascade
             tab.dom_fp = job.dom_fp
             // Registration belongs to the atlas owner. Newly discovered
             // family IDs require a restyle; already known families don't.

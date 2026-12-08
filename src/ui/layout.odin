@@ -5574,6 +5574,7 @@ when UIPROF {
         rebuild_reused_boxes, rebuild_reused_roots: int,
         geometry_reflowed, geometry_hits, geometry_skipped: int,
         restyle_why: [Restyle_Reason]int, // which path each restyle_tab took
+        restyle_selector_checks, restyle_selector_fallbacks: int,
         restyle_dirty: int,               // nodes recomputed by incremental restyles
         restyle_total: int,               // nodes in the map at those restyles
         // ── culling de texto no replay: PROVA de que a sonda dispara ────────
@@ -5710,6 +5711,7 @@ when UIPROF {
             fmt.eprintfln("\n[uiprof/S3] %d restyles | compute_styles %.0f ms (%.1f ms cada) | build_layout %.0f ms (%.1f ms cada)",
                 p.restyles, p.ms_compute, p.ms_compute / f64(p.restyles), p.ms_buildlay, p.ms_buildlay / f64(p.restyles))
         }
+        fmt.eprintfln("[uiprof/SELECTORS] %d indexed checks | %d snapshot fallback passes", p.restyle_selector_checks, p.restyle_selector_fallbacks)
         fmt.eprintfln("[uiprof/S3] rebuild reuse: %d boxes in %d subtrees", p.rebuild_reused_boxes, p.rebuild_reused_roots)
         fmt.eprintfln("[uiprof/GEOMETRY] %d box reflows | %d subtree hits | %d box bodies skipped", p.geometry_reflowed,p.geometry_hits,p.geometry_skipped)
         fmt.eprintf("[uiprof/S3] restyle_tab por motivo:")

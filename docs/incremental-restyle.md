@@ -344,3 +344,67 @@ nesta etapa. Logs finais: `_local/geometry-release-*`,
 `_local/geometry-numeric-tests.log` e `_local/geometry-check/{incremental,full}.log`.
 O executavel anterior foi preservado em
 `_local/builds/browser-before-geometry-20261127.exe`.
+
+## Dependencias de seletores e interacao - 08/12/2026
+
+O restyle de hover, active, focus, focus-visible e focus-within agora usa o
+plano incremental. A aba indexa os seletores com esses estados ou com :has(),
+inclusive em :not/:is/:where e filtros de :nth-child. Cada avaliacao registra
+as leituras feitas pelo matcher real, tanto nos resultados positivos quanto
+nos negativos. O indice reverso relaciona o no consultado aos sujeitos que
+precisam ser reavaliados quando aquela leitura muda.
+
+Leituras do DOM e de interacao sao distintas. Alterar apenas hover nao acorda
+um seletor que consultou somente atributos ou a estrutura de um ancestral.
+As cadeias atuais de hover/active/focus produzem as mascaras de estado; elas
+sao comparadas com o estado salvo, inclusive quando um alvo focado muda de pai.
+As dependencias sao renovadas apos cada avaliacao: se :has() parou na primeira
+correspondencia, a remocao dessa testemunha faz o matcher consultar os demais
+candidatos e atualizar o indice. Leituras de :empty, texto de dir=auto usado por :dir(),
+irmaos, posicoes estruturais e escopos de shadow DOM tambem sao registradas.
+
+Apenas mudancas no resultado de um seletor marcam seu sujeito e descendentes;
+os ancestrais continuam reconstruindo as variaveis herdadas. O plano normal
+continua detectando atributos, texto, estrutura e novos nos. Nos removidos sao
+somente chaves durante a limpeza; nenhuma referencia antiga e dereferenciada.
+Folhas novas/navegacao liberam o indice. Abas recebidas do worker sem uma base
+fazem o primeiro restyle completo. Fontes, viewport/zoom, contadores e mudancas
+nas medidas de container queries mantem os fallbacks existentes.
+
+O grafo tem limite de 262.144 arestas por aba (define
+SELECTOR_DEPENDENCY_LIMIT). Se o limite for excedido, a aba libera o grafo e
+volta a comparar snapshots exatos dos seletores observados ate a troca de
+folhas. Assim, seletores de escopo muito amplo nao retem um grafo quadratico.
+Esse fallback inclui os estados de interacao atuais, nao um estado estatico.
+O limite controla as arestas do grafo; o snapshot de correspondencias ainda
+pode crescer com o produto entre sujeitos e seletores que realmente casam.
+
+O fingerprint e o planejamento ainda percorrem a arvore para detectar escritas
+diretas em mapas de atributos. Esta etapa reduz avaliacoes de seletores e cascatas;
+nao elimina todo trabalho O(n). Dependencias globais de irmaos/nth-of na folha
+ainda podem ampliar o plano normal para o pai. Uma regra que muda o estilo de
+body/html ou heranca de muitos descendentes ainda exige esses descendentes.
+Nao ha ganho percentual de navegacao em sites reais medido nesta etapa.
+
+Diagnosticos: Tab.restyle_selector_checks conta as avaliacoes efetivas por
+chamada, incluindo snapshots de fallback. UIPROF=true imprime os totais em
+[uiprof/SELECTORS]. No caminho indexado, uma chamada sem mudancas faz zero avaliacoes; interacao nao
+referenciada pela folha tambem preserva estilos e caixas.
+
+Regressoes em src/ui/style_invalidation_structure_test.odin comparam estilos
+e geometria com cascatas completas independentes a cada estado. O caso com
+200 cards intactos exige no maximo seis avaliacoes ao alternar uma classe e
+menos de 12 cascatas; nao usa limites de tempo como assercao. Os testes tambem
+cobrem pseudo-elementos, heranca, estados combinados, nth-of, movimento/remocao
+do foco, mudanca de testemunha, texto/direcionalidade, troca de escopo shadow,
+limite de memoria e descarte do indice ao trocar a folha.
+
+Validacao final desta etapa: 3.984 testes passaram (210 CSS, 1.281 UI, 2.367 JS,
+81 HTML, 6 rede, 20 Brotli, 10 WOFF2 e 9 varfont). As nove regressoes novas
+passaram com ODIN_TEST_FAIL_ON_BAD_MEMORY=true; as oito do indice tambem foram
+exercitadas com otimizacao -o:speed. O build otimizado passou nos 32 goldens
+de layout, sem atualizar referencias, e nas 113 verificacoes do paint-check.
+odin check e git diff --check passaram. O WPT completo e a interface manual
+nao foram executados nesta etapa. Logs locais: _local/selector-tests-final.log,
+_local/selector-memory-final.log, _local/selector-memory-release.log,
+_local/selector-goldens-release.log e _local/selector-paint-release.log.
