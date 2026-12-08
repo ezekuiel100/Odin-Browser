@@ -7,6 +7,36 @@ import "core:strings"
 Value_Token_Kind :: enum { EOF, Space, Comment, Ident, Function, String, Number, Percentage, Dimension, Hash, At_Keyword, URL, Delim, Bad }
 Value_Token :: struct { kind: Value_Token_Kind, start,end,number_end: int }
 
+// Split component values using lexical spans. Escaped commas, URL contents,
+// strings, comments and nested blocks cannot become list separators.
+value_components :: proc(source: string,separator: u8=0) -> []string {
+    out:=make([dynamic]string,context.temp_allocator)
+    l:=Tokenizer{source=source}
+    start:=separator==0 ? -1 : 0
+    for {
+        t:=next_value_token(&l)
+        if t.kind==.EOF do break
+        space:=t.kind==.Space || t.kind==.Comment
+        split:=separator==0 ? space : t.kind==.Delim && source[t.start]==separator
+        if split {
+            if start>=0 do append(&out,strings.trim_space(source[start:t.start]))
+            start=separator==0 ? -1 : t.end
+            continue
+        }
+        if start<0 do start=t.start
+        open:=-1
+        if t.kind==.Function { open=t.end-1 }
+        else if t.kind==.Delim && token_close(source[t.start])!=0 { open=t.start }
+        if open>=0 {
+            end:=token_group_end(source,open)
+            if end<0 do break
+            l.pos=end+1
+        }
+    }
+    if start>=0 do append(&out,strings.trim_space(source[start:]))
+    return out[:]
+}
+
 value_number_end :: proc(s: string,start: int) -> int {
     i:=start
     if i<len(s) && (s[i]=='+' || s[i]=='-') do i+=1

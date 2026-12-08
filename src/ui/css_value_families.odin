@@ -2,6 +2,7 @@ package ui
 
 import "core:strings"
 import "core:strconv"
+import css "../css"
 
 // Complete component grammars for related longhands and shorthands. These
 // helpers validate syntax only; capability checks remain in css_supports_decl.
@@ -245,19 +246,6 @@ css_value_family :: proc(prop, v: string) -> (valid, checked: bool) {
 
 // Keep empty items: a trailing comma invalidates the entire list.
 css_value_commas :: proc(v: string) -> []string {
-    out := make([dynamic]string, context.temp_allocator)
-    depth, start := 0, 0
-    quote: u8
-    for i := 0; i < len(v); i += 1 {
-        c := v[i]
-        if c == '\\' { i += 1; continue }
-        if quote != 0 { if c == quote do quote = 0; continue }
-        if c == '\'' || c == '"' { quote = c; continue }
-        if c == '(' do depth += 1
-        if c == ')' do depth -= 1
-        if c == ',' && depth == 0 {
-            append(&out, strings.trim_space(v[start:i])); start = i+1
-        }
-    }
-    append(&out, strings.trim_space(v[start:])); return out[:]
+    return css.value_components(v,',')
+
 }

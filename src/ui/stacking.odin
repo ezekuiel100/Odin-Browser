@@ -134,6 +134,9 @@ paint_stacking :: proc(pt: ^Painter, s: ^State, scope: ^Stacking_Scope, negative
 stacking_animation_context :: proc(b: ^Box) -> bool {
     for &p in b.animations {
         if !p.anim.active do continue
+        if p.anim.registered!=nil {
+            for target in p.anim.registered.targets do if target.name=="opacity" || target.name=="transform" do return true
+        }
         for i in 0 ..< p.anim.n {
             stop := p.anim.stops[i]
             if stop.has_opacity || stop.has_rot || stop.has_scale || stop.has_xform do return true

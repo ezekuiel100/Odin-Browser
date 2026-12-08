@@ -996,6 +996,7 @@ Anim_Stop :: struct {
     has_timing: bool, timing: Timing,
 }
 Anim :: struct {
+    registered: ^Registered_Animation,
     name: string,
     zero_iterations: bool,
     active:    bool,
@@ -1667,14 +1668,13 @@ compute_styles :: proc(root: ^dompkg.Node, rules: ^[dynamic]csspkg.Rule, viewpor
             root_vars[name]=init
         }
     }
-    for &r in rules {
-        if !r.reg_noinherit do continue
-        if !csspkg.media_matches(r,viewport_w,viewport_h,g_prefers_dark) do continue
-        for name, init in r.decls do if strings.has_prefix(name, "--") {
-            reg:=g_registered_values[name]
-            if !reg.inherits && reg.initial==init do append(&noinh, Noinherit_Prop{name, init})
-        }
+    document:=root
+    for document.parent!=nil do document=document.parent
+    for r in document.property_registrations {
+        g_registered_values[r.name]={r.syntax,r.initial,r.inherits}
+        root_vars[r.name]=r.initial
     }
+    for name,reg in g_registered_values do if !reg.inherits do append(&noinh,Noinherit_Prop{name,reg.initial})
     when STYLEPROF { sp_total := style_prof_now() }
     sp_t := style_prof_now()
     idx := build_rule_index(rules, viewport_w) // índice p/ evitar testar todas as regras por nó
@@ -3103,6 +3103,7 @@ collect_decls :: proc(n: ^dompkg.Node, rules: ^[dynamic]csspkg.Rule, candidates:
                 }
             }
         }
+        if rule.reg_syntax!="" do continue // defaults come from the active document registry
         if !matched do continue
         decl_order := rule.decl_order
         if len(decl_order) == 0 && len(rule.decls) > 0 {
@@ -3123,7 +3124,14 @@ collect_decls :: proc(n: ^dompkg.Node, rules: ^[dynamic]csspkg.Rule, candidates:
 
     when STYLEPROF { style_prof_sub(0, sp_c); sp_c = style_prof_now() }
     // style="" inline: vence layers dentro da mesma importância (só no próprio elemento)
-    if style, ok := n.attrs["style"]; ok && want == .None {
+    if n.style_block_valid && want == .None {
+        for d,i in n.style_block {
+            prop,value:=d.name,d.value
+            if d.shorthand!="" do prop=strings.concatenate({"\x01pending:",d.shorthand,":",d.name},context.temp_allocator)
+            prio:=Cascade_Priority{important=d.important,inline=true,layer=csspkg.LAYER_UNLAYERED}
+            retain(&originals,prop,Win{prio,Cascade_Order{1<<30,i},value})
+        }
+    } else if style, ok := n.attrs["style"]; ok && want == .None {
         decl_order: []csspkg.Decl_Position
         inline := csspkg.parse_decls(style, context.temp_allocator, &decl_order)
         for d in decl_order {
@@ -3154,7 +3162,6 @@ collect_decls :: proc(n: ^dompkg.Node, rules: ^[dynamic]csspkg.Rule, candidates:
 
 // Cor CSS com suporte a currentColor (resolve para a cor computada do elemento;
 // `color:` é aplicado antes das demais props, então cur já está atualizado).
-@(private="file")
 parse_color_cc :: proc(v: string, cur: u32) -> (u32, bool) {
     if strings.equal_fold(strings.trim_space(v), "transparent") do return COLOR_TRANSPARENT,true
     if strings.equal_fold(strings.trim_space(v), "currentcolor") do return cur, true
@@ -6847,25 +6854,8 @@ first_track :: proc(s: string) -> string {
 // Separa por espaços apenas no nível superior (ignora espaços dentro de
 // parênteses, ex.: minmax(200px, 1fr)). Usa o temp allocator do frame.
 split_top_level :: proc(s: string) -> []string {
-    out := make([dynamic]string, context.temp_allocator)
-    l := csspkg.Tokenizer{source = s}
-    start := -1
-    for {
-        t := csspkg.next_token(&l)
-        if t.kind == .EOF do break
-        if t.kind == .Space || t.kind == .Comment {
-            if start >= 0 { append(&out, s[start:t.start]); start = -1 }
-            continue
-        }
-        if start < 0 do start = t.start
-        if t.kind == .Delim && csspkg.token_close(t.delim) != 0 {
-            end := csspkg.token_group_end(s, t.start)
-            if end < 0 do break
-            l.pos = end+1
-        }
-    }
-    if start >= 0 do append(&out, s[start:])
-    return out[:]
+    return csspkg.value_components(s)
+
 }
 
 // Converte um valor de font-size em px (parent = tamanho do elemento pai).
@@ -7738,7 +7728,6 @@ transform_reset :: proc(comp: ^Computed) {
     comp.xf_back = false
 }
 
-@(private="file")
 parse_transform :: proc(comp: ^Computed, value: string, fs: f32, vw: f32, vh: f32) {
     s := strings.trim_space(value)
     if s == "" || strings.equal_fold(s, "none") do return
@@ -8310,6 +8299,7 @@ resolve_animation :: proc(comp: ^Computed, decls: map[string]string, kf: []csspk
         tmp := comp^
         tmp.anim = {}; tmp.anim_more = nil
         resolve_animation_one(&tmp, one, kf, vars, vw, vh)
+        registered_animation_make(&tmp.anim,kf,vars,decls,comp^,vw,vh)
         for &st in tmp.anim.stops {
             if decls["\x01important:opacity"] == "1" do st.has_opacity = false
             if decls["\x01important:color"] == "1" do st.has_color = false

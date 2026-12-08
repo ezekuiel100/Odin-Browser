@@ -33,6 +33,7 @@ install_css :: proc(vm: ^Interp) {
     css := new_object(vm)
     css.props["escape"]   = mk_native(vm, css_escape_native)
     css.props["supports"] = mk_native(vm, css_supports_native)
+    css.props["registerProperty"] = mk_native(vm, css_register_native)
     env_define(vm.global, "CSS", css)
 }
 

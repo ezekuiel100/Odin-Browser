@@ -1,0 +1,32 @@
+<!doctype html>
+<style>
+html,body{margin:0;background:white}
+@property --n{syntax:"<number>";inherits:false;initial-value:1}
+@property --x{syntax:"<length>";inherits:false;initial-value:0px}
+@property --c{syntax:"<color>";inherits:false;initial-value:black}
+.box{position:absolute;left:10px;width:40px;height:40px;background:#00cc00;
+  animation:A 2s linear -1s paused both}
+#animated{top:10px;opacity:var(--n);transform:translateX(var(--x))}
+#color{top:70px;background-color:var(--c)}
+#priority{top:130px;opacity:var(--n)!important}
+#dynamic{top:190px;--d:red;transform:translateX(var(--d));animation:none}
+@keyframes A{from{--n:0;--x:0px;--c:black}to{--n:1;--x:100px;--c:white}}
+.status{position:absolute;left:150px;top:10px;width:20px;height:20px;background:red}
+#registration{top:40px}
+</style>
+<div id="animated" class="box"></div><div id="color" class="box"></div>
+<div id="priority" class="box"></div><div id="dynamic" class="box"></div>
+<div id="cssom" class="status"></div><div id="registration" class="status"></div>
+<div id="scratch"></div>
+<script>
+CSS.registerProperty({name:'--d',syntax:'<length>',inherits:false,initialValue:'5px'});
+var duplicate=false;
+try{CSS.registerProperty({name:'--d',inherits:false})}catch(e){duplicate=e.name==='InvalidModificationError'}
+if(duplicate)document.getElementById('registration').style.background='green';
+var s=document.getElementById('scratch').style;
+s.margin='var(--m)';s.marginLeft='9px';
+var ok=s.marginRight===''&&s.margin===''&&s.marginLeft==='9px';
+s.font='italic bold 16px/1.5 serif';s.fontSize='20px';ok=ok&&s.font.indexOf('20px')>=0;
+s.animation='Move 1s';s.animationDelay='-1s';ok=ok&&s.animation.indexOf('Move')>=0;
+if(ok)document.getElementById('cssom').style.background='green';
+</script>

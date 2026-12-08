@@ -242,7 +242,18 @@ x_free_styles :: proc(styles:map[^dompkg.Node]Computed) {
         if c.first_letter!=nil do visit(c.first_letter^,seen,stops,lists)
         if c.placeholder!=nil do visit(c.placeholder^,seen,stops,lists)
     }
-    for _,c in styles do visit(c,&seen,&stops,&lists)
+    effects:=make(map[^Registered_Animation]bool,context.temp_allocator)
+    defer delete(effects)
+    collect :: proc(c:Computed,out:^map[^Registered_Animation]bool) {
+        if c.anim.registered!=nil do out[c.anim.registered]=true
+        for a in c.anim_more do if a.registered!=nil do out[a.registered]=true
+        if c.before!=nil do collect(c.before^,out)
+        if c.after!=nil do collect(c.after^,out)
+        if c.first_letter!=nil do collect(c.first_letter^,out)
+        if c.placeholder!=nil do collect(c.placeholder^,out)
+    }
+    for _,c in styles { visit(c,&seen,&stops,&lists); collect(c,&effects) }
+    for effect in effects do registered_animation_free(effect)
     for x in seen { delete(x.ops); free(x) }
     for _,s in stops do delete(s)
     for _,s in lists do delete(s)

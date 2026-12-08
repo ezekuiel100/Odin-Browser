@@ -3,6 +3,7 @@ package ui
 import "core:strings"
 import css "../css"
 import js "../js"
+import dom "../dom"
 
 // CSSOM keeps logical properties logical: expansion is independent of the
 // element's current writing mode and does not compute relative units.
@@ -19,48 +20,55 @@ cssom_expand :: proc(prop,value: string, out: ^[dynamic]CSS_Atom, depth:=0) {
     for name,i in names do cssom_expand(name,values[i],out,depth+1)
 }
 
-cssom_values :: proc(source: string) -> map[string]string {
+cssom_entries :: proc(node: ^dom.Node) -> []dom.Style_Declaration {
+    if node.style_block_valid do return node.style_block[:]
     order:[]css.Decl_Position
-    decls:=css.parse_decls(source,context.temp_allocator,&order)
-    result:=make(map[string]string,context.temp_allocator)
+    decls:=css.parse_decls(node.attrs["style"],context.temp_allocator,&order)
+    result:=make([dynamic]dom.Style_Declaration,context.temp_allocator)
+    positions:=make(map[string]int,context.temp_allocator)
     for d in order {
         value,important:=css.split_important(decls[d.name])
         atoms:=make([dynamic]CSS_Atom,context.temp_allocator)
         cssom_expand(d.name,value,&atoms)
+        pending:=cascade_children(d.name)!="" && css_value_substitution(value)
         for atom in atoms {
-            _,previous_important:=css.split_important(result[atom.name])
-            if previous_important && !important do continue
-            result[atom.name]=important ? strings.concatenate({atom.value," !important"},context.temp_allocator) : atom.value
+            entry:=dom.Style_Declaration{atom.name,atom.value,pending ? d.name : "",important}
+            if i,found:=positions[atom.name]; found {
+                if result[i].important && !important do continue
+                result[i].name=""
+            }
+            positions[atom.name]=len(result); append(&result,entry)
         }
     }
-    return result
+    for i:=len(result)-1;i>=0;i-=1 do if result[i].name=="" do ordered_remove(&result,i)
+    return result[:]
 }
 
-cssom_get :: proc(source,prop: string) -> (string,bool) {
-    values:=cssom_values(source)
+cssom_get :: proc(node: ^dom.Node,prop: string) -> (string,bool) {
+    values:=make(map[string]dom.Style_Declaration,context.temp_allocator)
+    for d in cssom_entries(node) do values[d.name]=d
     if cascade_children(prop)=="" {
-        value,important:=css.split_important(values[prop])
-        if css_value_substitution(value) {
-            declared:=css.parse_decls(source,context.temp_allocator)
-            own,_:=css.split_important(declared[prop])
-            if own!=value do return "",false
-        }
-        return value,important
+        d:=values[prop]
+        return d.shorthand!="" ? "" : d.value,d.important
     }
     atoms:=make([dynamic]CSS_Atom,context.temp_allocator)
     cssom_expand(prop,"initial",&atoms)
     parts:=make([dynamic]string,context.temp_allocator)
     important:=false
+    pending,origin:="",""
+    same_pending:=true
     for atom,i in atoms {
-        raw,found:=values[atom.name]
+        d,found:=values[atom.name]
         if !found do return "",false
-        value,priority:=css.split_important(raw)
-        if i==0 { important=priority } else if priority!=important { return "",false }
-        append(&parts,value)
+        if i==0 { important=d.important; pending=d.value; origin=d.shorthand }
+        else if d.important!=important { return "",false }
+        if d.shorthand!=origin || (origin!="" && d.value!=pending) do same_pending=false
+        append(&parts,d.value)
     }
-    // Preserve an authored spelling only while all of its components agree.
-    decls:=css.parse_decls(source,context.temp_allocator)
-    original,_:=css.split_important(decls[prop])
+    if !same_pending do return "",important
+    if origin!="" { return origin==prop ? pending : "",important }
+    authored:=css.parse_decls(node.attrs["style"],context.temp_allocator)
+    original,_:=css.split_important(authored[prop])
     if original!="" {
         check:=make([dynamic]CSS_Atom,context.temp_allocator)
         cssom_expand(prop,original,&check)
@@ -74,6 +82,12 @@ cssom_get :: proc(source,prop: string) -> (string,bool) {
     if all_same && css_value_keyword(parts[0],"initial inherit unset revert revert-layer") do return parts[0],important
     for p in parts do if css_value_keyword(p,"initial inherit unset revert revert-layer") do return "",false
     switch prop {
+    case "font":
+        if parts[5]!="auto" || parts[8]!="normal" || parts[9]!="normal" do return "",false
+        result:=strings.concatenate({parts[0]," ",parts[6]," ",parts[1]," ",parts[7]," ",parts[2]," / ",parts[3]," ",parts[4]},context.temp_allocator)
+        if !css_declaration_valid(prop,result) do return "",false
+        return result,important
+    case "animation","transition": return cssom_motion(prop,parts[:]),important
     case "margin","padding","inset","scroll-margin","scroll-padding","border-width","border-style","border-color":
         count:=4
         if parts[3]==parts[1] { count=3; if parts[2]==parts[0] { count=2; if parts[1]==parts[0] do count=1 } }
@@ -96,6 +110,26 @@ cssom_get :: proc(source,prop: string) -> (string,bool) {
     case "flex","flex-flow","columns","outline","column-rule","border-top","border-right","border-bottom","border-left": return strings.join(parts[:]," ",context.temp_allocator),important
     }
     return "",false
+}
+
+cssom_motion :: proc(prop: string,parts: []string) -> string {
+    lists:=make([][]string,len(parts),context.temp_allocator)
+    count:=0
+    for part,i in parts {
+        lists[i]=css_value_commas(part)
+        if i==0 { count=len(lists[i]) } else if len(lists[i])!=count { return "" }
+    }
+    result:=make([dynamic]string,context.temp_allocator)
+    for i in 0..<count {
+        // Name last; explicit defaults disambiguate names such as 'ease'.
+        order:=prop=="animation" ? []int{1,3,2,4,5,6,7,0} : []int{0,1,3,2}
+        words:=make([dynamic]string,context.temp_allocator)
+        for j in order do append(&words,lists[j][i])
+        append(&result,strings.join(words[:]," ",context.temp_allocator))
+    }
+    value:=strings.join(result[:],", ",context.temp_allocator)
+    if !css_declaration_valid(prop,value) do return ""
+    return value
 }
 
 cssom_grid_template :: proc(parts: []string) -> string {
@@ -135,39 +169,40 @@ cssom_background :: proc(prop: string,parts: []string) -> string {
     return result
 }
 
-cssom_set :: proc(source,prop,value: string) -> (string,bool) {
+// Always build a temporary, independent list: setAttribute invalidates the
+// previous block before the JS bridge stores the newly edited declarations.
+cssom_set :: proc(node: ^dom.Node,prop,value: string) -> (string,[]dom.Style_Declaration) {
     target:=make([dynamic]CSS_Atom,context.temp_allocator)
-    cssom_expand(prop,"initial",&target)
+    raw,important:=css.split_important(value)
+    cssom_expand(prop,value=="" ? "initial" : raw,&target)
     names:=make(map[string]bool,context.temp_allocator)
     for atom in target do names[atom.name]=true
-    order:[]css.Decl_Position
-    decls:=css.parse_decls(source,context.temp_allocator,&order)
-    result:=strings.builder_make(context.temp_allocator)
-    changed:=false
-    for d in order {
-        raw,important:=css.split_important(decls[d.name])
-        atoms:=make([dynamic]CSS_Atom,context.temp_allocator)
-        cssom_expand(d.name,raw,&atoms)
-        overlap:=false
-        for atom in atoms do if names[atom.name] do overlap=true
-        if !overlap {
-            if strings.builder_len(result)>0 do strings.write_string(&result,"; ")
-            strings.write_string(&result,strings.concatenate({d.name,": ",decls[d.name]},context.temp_allocator))
-            continue
-        }
-        if d.name!=prop do changed=true
-        for atom in atoms {
-            if names[atom.name] do continue
-            if strings.builder_len(result)>0 do strings.write_string(&result,"; ")
-            strings.write_string(&result,strings.concatenate({atom.name,": ",atom.value,important ? " !important" : ""},context.temp_allocator))
-        }
+    entries:=make([dynamic]dom.Style_Declaration,context.temp_allocator)
+    for d in cssom_entries(node) {
+        if names[d.name] do continue
+        append(&entries,dom.Style_Declaration{strings.clone(d.name,context.temp_allocator),strings.clone(d.value,context.temp_allocator),strings.clone(d.shorthand,context.temp_allocator),d.important})
     }
-    if !changed do return "",false
     if value!="" {
-        if strings.builder_len(result)>0 do strings.write_string(&result,"; ")
-        strings.write_string(&result,strings.concatenate({prop,": ",value},context.temp_allocator))
+        pending:=cascade_children(prop)!="" && css_value_substitution(raw)
+        for atom in target do append(&entries,dom.Style_Declaration{atom.name,atom.value,pending ? prop : "",important})
     }
-    return strings.to_string(result),true
+    b:=strings.builder_make(context.temp_allocator)
+    emitted:=make(map[string]bool,context.temp_allocator)
+    for d in entries {
+        name,text:=d.name,d.value
+        if d.shorthand!="" {
+            // Serialize a complete pending group using its authored shorthand.
+            temp:=dom.Node{style_block=entries,style_block_valid=true}
+            combined,_:=cssom_get(&temp,d.shorthand)
+            if combined!="" { name,text=d.shorthand,combined }
+            else { text="" }
+        }
+        if emitted[name] do continue
+        emitted[name]=true
+        if strings.builder_len(b)>0 do strings.write_string(&b,"; ")
+        strings.write_string(&b,strings.concatenate({name,": ",text,d.important ? " !important" : ""},context.temp_allocator))
+    }
+    return strings.to_string(b),entries[:]
 }
 
 @(init)

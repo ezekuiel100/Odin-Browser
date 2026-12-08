@@ -63,14 +63,14 @@ css_value_transform :: proc(v: string) -> bool {
     l := css.Tokenizer{source = v}
     count := 0
     for {
-        t := css.next_token(&l)
+        t := css.next_value_token(&l)
         if t.kind == .EOF do return count > 0
         if t.kind == .Space || t.kind == .Comment do continue
-        if t.kind != .Name || t.end >= len(v) || v[t.end] != '(' do return false
-        end := css.token_group_end(v, t.end)
+        if t.kind != .Function do return false
+        end := css.token_group_end(v, t.end-1)
         if end < 0 do return false
-        args := css_value_commas(v[t.end+1:end])
-        name := v[t.start:t.end]
+        args := css_value_commas(v[t.end:end])
+        name := css.declaration_text(v[t.start:t.end-1])
         lo, hi := 1, 1
         switch name {
         case "matrix": lo = 6; hi = 6
@@ -141,15 +141,8 @@ css_value_motion :: proc(prop, v: string) -> bool {
 
 // Slash is syntax only outside component groups and quoted strings.
 css_value_slashes :: proc(v: string) -> []string {
-    out := make([dynamic]string, context.temp_allocator)
-    start := 0
-    for start <= len(v) {
-        at := css.token_index_top(v[start:], '/')
-        if at < 0 { append(&out, strings.trim_space(v[start:])); break }
-        append(&out, strings.trim_space(v[start:start+at]))
-        start += at+1
-    }
-    return out[:]
+    return css.value_components(v,'/')
+
 }
 
 css_value_image :: proc(v: string) -> bool {

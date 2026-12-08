@@ -22,6 +22,9 @@ Node :: struct {
     kind:     Node_Kind,
     tag:      string,            // nome da tag (só para Element), ex.: "div"
     text:     string,            // conteúdo (só para Text/Comment)
+    style_block: [dynamic]Style_Declaration,
+    style_block_valid: bool,
+    property_registrations: [dynamic]Property_Registration, // document-owned CSS.registerProperty
     attrs:    map[string]string, // atributos (só para Element)
     // ORDEM DE DOCUMENTO dos atributos. O map do Odin não tem ordem, e a spec exige
     // que getAttributeNames()/a coleção .attributes venham na ordem em que aparecem.
@@ -193,6 +196,7 @@ style_fingerprint :: proc(n: ^Node, layout_only := false) -> u64 {
     // `:defined` muda com o upgrade sem mexer em atributo: sem isto o restyle
     // INCREMENTAL não veria o nó mudar e a regra `:not(:defined)` ficaria grudada
     if n.ce_defined do h += 0xCE0D_EF1E_D000_0001
+    if !layout_only do h += style_state_fingerprint(n)
     return h
 }
 
@@ -218,6 +222,7 @@ fp_mix :: proc(h: ^u64, s: string) {
 @(private)
 fp_walk :: proc(n: ^Node, h: ^u64) {
     if n == nil do return
+    h^ ~= style_state_fingerprint(n); h^ *= FP_PRIME
     h^ ~= u64(n.kind); h^ *= FP_PRIME
     fp_mix(h, n.tag)
     fp_mix(h, n.text)
@@ -277,6 +282,8 @@ free_tree :: proc(n: ^Node) {
     for c in n.children {
         free_tree(c)
     }
+    clear_style_block(n)
+    free_registrations(n)
     delete(n.children)
     if n.tag  != "" do delete(n.tag)
     if n.text != "" do delete(n.text)
@@ -295,6 +302,7 @@ free_tree :: proc(n: ^Node) {
 // que é a semântica de setAttribute na spec.
 set_attr :: proc(n: ^Node, key: string, val: string) {
     if n == nil do return
+    if key == "style" do clear_style_block(n)
     if n.attrs == nil do n.attrs = make(map[string]string)
     if old, exists := n.attrs[key]; exists {
         delete(old)
@@ -309,6 +317,7 @@ set_attr :: proc(n: ^Node, key: string, val: string) {
 // Remove um atributo (e o tira da ordem). Libera chave e valor.
 del_attr :: proc(n: ^Node, key: string) {
     if n == nil do return
+    if key == "style" do clear_style_block(n)
     val, ok := n.attrs[key]
     if !ok do return
     // A chave POSSUÍDA é a que está em attr_order. Se ela não estiver lá, o nó foi

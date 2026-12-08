@@ -1,5 +1,9 @@
 # Validação de valores e consultas de suporte
 
+A revisão de parser/CSSOM, shorthands pendentes, `CSS.registerProperty` e
+interpolação de propriedades registradas está em
+[CSS-PARSER-CSSOM.md](CSS-PARSER-CSSOM.md). Ela amplia os limites históricos abaixo.
+
 O parser consulta a gramática compartilhada em src/ui/css_values.odin antes de armazenar cada declaração. Um valor inválido não entra na cascata, mesmo quando aparece em outra regra ou com !important. No mesmo bloco, uma declaração normal também não substitui uma anterior marcada !important.
 
 CSS.supports() e @supports usam a mesma validação e, com a UI carregada, o mesmo avaliador de condições. Sintaxe malformada resulta em false; funções desconhecidas de general-enclosed também resultam em false. and e or exigem agrupamento para serem combinados, e not só pode preceder uma condição simples. O fallback histórico de declaração sem parênteses do CSS.supports() foi preservado.

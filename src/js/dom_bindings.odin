@@ -2259,7 +2259,7 @@ set_attr_val :: proc(vm: ^Interp, node: ^dom.Node, key: string, val: Value) {
 // Recebe o `vm` para o MutationObserver ver a escrita (e para o compilador
 // apontar quem esquecer). Ver mutation_observer.odin.
 @(private = "file")
-set_attr_str :: proc(vm: ^Interp, node: ^dom.Node, key, val: string) {
+set_attr_str :: proc(vm: ^Interp, node: ^dom.Node, key, val: string, style_entries:[]dom.Style_Declaration=nil, edited_style:=false) {
     old_value: Value = JS_Null{}
     if node.ce_defined {
         if old, had := node.attrs[key]; had do old_value = own_str(vm, old)
@@ -2271,6 +2271,7 @@ set_attr_str :: proc(vm: ^Interp, node: ^dom.Node, key, val: string) {
     // dom.set_attr mantém a ORDEM de documento (a spec exige em
     // getAttributeNames()/.attributes; o lit-html depende dela).
     dom.set_attr(node, strings.clone(key), strings.clone(val))
+    if edited_style do dom.store_style_block(node,style_entries)
     if node.ce_defined do ce_attribute_changed(vm, node, key, old_value, own_str(vm, val))
 }
 
@@ -3782,7 +3783,7 @@ append_decl :: proc(sb: ^strings.Builder, k, v: string) {
 // Valor da propriedade kebab `prop` no atributo style="" (ou "" se ausente).
 @(private = "file")
 inline_style_get :: proc(node: ^dom.Node, prop: string) -> string {
-    if g_cssom_get!=nil { value,_:=g_cssom_get(node.attrs["style"],style_property_name(prop)); return value }
+    if g_cssom_get!=nil { value,_:=g_cssom_get(node,style_property_name(prop)); return value }
     decls := csspkg.parse_decls(node.attrs["style"], context.temp_allocator)
     value, _ := csspkg.split_important(decls[style_property_name(prop)])
     return value
@@ -3799,7 +3800,9 @@ style_property_name :: proc(prop: string) -> string {
 @(private = "file")
 inline_style_set :: proc(vm: ^Interp, node: ^dom.Node, prop: string, val: string) {
     if g_cssom_set!=nil {
-        if source,changed:=g_cssom_set(node.attrs["style"],prop,val); changed { set_attr_str(vm,node,"style",source); return }
+        source,entries:=g_cssom_set(node,prop,val)
+        set_attr_str(vm,node,"style",source,entries,true)
+        return
     }
     sb: strings.Builder
     strings.builder_init(&sb)
@@ -3906,7 +3909,7 @@ style_get_priority :: proc(vm: ^Interp, this: Value, args: []Value) -> Value {
     if node == nil || len(args) < 1 do return own_str(vm, "")
     prop, ok := args[0].(string)
     if !ok do return own_str(vm, "")
-    if g_cssom_get!=nil { _,important:=g_cssom_get(node.attrs["style"],style_property_name(prop)); return own_str(vm,important ? "important" : "") }
+    if g_cssom_get!=nil { _,important:=g_cssom_get(node,style_property_name(prop)); return own_str(vm,important ? "important" : "") }
     decls := csspkg.parse_decls(node.attrs["style"], context.temp_allocator)
     _, important := csspkg.split_important(decls[style_property_name(prop)])
     return own_str(vm, important ? "important" : "")

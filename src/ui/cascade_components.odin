@@ -384,6 +384,7 @@ cascade_shorthand :: proc(prop,value: string, names: []string) -> []string {
         values[0],values[1] = groups[0],"normal"
         if len(groups)>1 do values[1]=groups[1]
     case "font":
+        values[8],values[9]="normal","normal"
         values[0],values[1],values[2],values[3],values[4],values[5],values[6],values[7] = "normal","normal","medium","normal","sans-serif","auto","normal","normal"
         groups:=css_value_slashes(value)
         head:=split_top_level(groups[0])
@@ -685,11 +686,17 @@ cascade_resolve_components :: proc(originals: map[string][dynamic]Cascade_Win, i
     for prop,list in originals {
         if strings.has_prefix(prop,"--") do continue
         for w in list {
+            resolved_prop:=prop
+            pending_longhand:=""
+            if strings.has_prefix(prop,"\x01pending:") {
+                rest:=prop[len("\x01pending:"):]; colon:=strings.index_byte(rest,':')
+                resolved_prop,pending_longhand=rest[:colon],rest[colon+1:]
+            }
             value:=w.val
             if has_var,_:=css.variable_syntax(value); has_var {
                 ok:bool
                 value,ok=css.substitute_vars(value,vars)
-                if !ok || !css_declaration_valid(prop,value) do value="unset"
+                if !ok || !css_declaration_valid(resolved_prop,value) do value="unset"
             }
             if prop=="-webkit-box-direction" && strings.equal_fold(value,"reverse") {
                 vertical:=false
@@ -701,7 +708,11 @@ cascade_resolve_components :: proc(originals: map[string][dynamic]Cascade_Win, i
                 continue
             }
             expanded:=make([dynamic]CSS_Atom,context.temp_allocator)
-            cascade_expand(prop,value,mode,dir,&expanded)
+            cascade_expand(resolved_prop,value,mode,dir,&expanded)
+            if pending_longhand!="" {
+                physical:=cascade_logical(pending_longhand,mode,dir)
+                for i:=len(expanded)-1;i>=0;i-=1 do if expanded[i].name!=physical do ordered_remove(&expanded,i)
+            }
             for atom in expanded {
                 candidates,exists:=atoms[atom.name]
                 if !exists do candidates=make([dynamic]Cascade_Win,context.temp_allocator)
@@ -711,5 +722,17 @@ cascade_resolve_components :: proc(originals: map[string][dynamic]Cascade_Win, i
         }
     }
     for prop,list in atoms do if w,ok:=cascade_winner(list[:]); ok { wins[prop]=w }
+    // Retain variable-bearing paint consumers for registered animation samples.
+    // Their resolved value still wins the ordinary cascade and is applied above.
+    for prop in ([]string{"opacity","color","background-color","transform"}) {
+        winner,found:=wins[prop]; if !found do continue
+        candidates,exists:=originals[prop]; if !exists do continue
+        for candidate in candidates {
+            if cascade_priority_compare(candidate.spec,winner.spec)!=0 || cascade_order_compare(candidate.order,winner.order)!=0 do continue
+            if has,_:=css.variable_syntax(candidate.val); has {
+                wins[strings.concatenate({"\x01specified:",prop},context.temp_allocator)]=candidate
+            }
+        }
+    }
     return wins
 }

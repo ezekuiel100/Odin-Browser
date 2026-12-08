@@ -2604,6 +2604,7 @@ apply_box :: proc(b: ^Box, comp: Computed, base: string = "") {
         b.animations[0].anim = comp.anim
         for a, i in comp.anim_more do b.animations[i + 1].anim = a
         for &p in b.animations {
+            p.anim.registered = registered_animation_clone(p.anim.registered)
             p.anim.name = strings.clone(p.anim.name)
             stops := make([]Anim_Stop, len(p.anim.stops))
             copy(stops, p.anim.stops)
@@ -9118,6 +9119,7 @@ eval_anim :: proc(a: ^Anim, t_elapsed: f32, width:f32=0, height:f32=0) -> Anim_E
             out.ty_percent = s0.ty_percent+(s1.ty_percent-s0.ty_percent)*lt
         }
     }
+    registered_animation_sample(a,prog,&out,width,height)
     return out
 }
 
@@ -12000,7 +12002,7 @@ free_layout :: proc(b: ^Box) {
     if b == nil do return
     for c in b.children do free_layout(c)
     delete(b.children)
-    for &p in b.animations { delete(p.anim.name); delete(p.anim.stops); delete(p.pending) }
+    for &p in b.animations { registered_animation_free(p.anim.registered); delete(p.anim.name); delete(p.anim.stops); delete(p.pending) }
     delete(b.animations)
     for list in b.owned_xforms { delete(list.ops); free(list) }
     delete(b.owned_xforms)
